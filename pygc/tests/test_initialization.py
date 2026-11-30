@@ -256,3 +256,12 @@ def test_cli_init_path_default_failure_and_help(
     assert "already_initialized" in result.stderr
     assert "init" in runner.invoke(app, ["help"]).stdout
     assert "directory" in runner.invoke(app, ["init", "--help"]).stdout.lower()
+
+
+def test_verbose_init_and_completion(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The trace spans both the metadata write and the deferred-finalization note.
+    monkeypatch.chdir(repo)
+    result = CliRunner().invoke(app, ["init", "-v", "--do-not-finalize"])
+    assert result.exit_code == 0
+    assert result.stdout.startswith("Initialized Git-centric (")
+    assert "git commit-tree" in result.stderr and "git notes" in result.stderr

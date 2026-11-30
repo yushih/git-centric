@@ -1,11 +1,15 @@
 """The gc command line interface."""
 
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
 import typer
 import uvicorn
-from git import Repo
+from fastapi import FastAPI
+from git import Git, Repo
 from git.exc import GitError
 from typer._click.core import Context as ClickContext
 from typer.core import TyperCommand, TyperGroup
@@ -35,8 +39,42 @@ Defer = Annotated[
 ]
 
 
+@contextmanager
+def _git_trace() -> Iterator[None]:
+    """Route GitPython's credential-redacted command trace to the current stderr."""
+    logger = logging.getLogger("git.cmd")
+    handler = logging.StreamHandler()
+    handler.setLevel(logging.INFO)
+    previous_level = logger.level
+    previous_trace = Git.GIT_PYTHON_TRACE
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    Git.GIT_PYTHON_TRACE = True
+    try:
+        yield
+    finally:
+        Git.GIT_PYTHON_TRACE = previous_trace
+        logger.setLevel(previous_level)
+        logger.removeHandler(handler)
+        handler.close()
+
+
+def _verbose(ctx: typer.Context, value: bool) -> bool:
+    if value and not ctx.meta.get("git_trace_active"):
+        ctx.with_resource(_git_trace())
+        ctx.meta["git_trace_active"] = True
+    return value
+
+
+Verbose = Annotated[
+    bool, typer.Option("--verbose", "-v", callback=_verbose, help="Log Git commands to stderr.")
+]
+
+
 @app.callback()
-def common_options(ctx: typer.Context, do_not_finalize: Defer = False) -> None:
+def common_options(
+    ctx: typer.Context, verbose: Verbose = False, do_not_finalize: Defer = False
+) -> None:
     """Set the default for the whole invocation; leaf commands also accept the flag."""
     ctx.obj = do_not_finalize
 
@@ -116,7 +154,10 @@ def _directory(repo_dir: Path | None, default: Path = Path(".")) -> Path:
 
 @app.command("help")
 def help_command(
-    ctx: typer.Context, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    ctx: typer.Context,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Show the top-level help message."""
     directory = _directory(repo_dir)
@@ -132,6 +173,7 @@ def init(
         typer.Argument(help="Legacy repository directory; --repo-dir overrides it. Default: cwd."),
     ] = Path("."),
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Create metadata and default roles, registering the Git author as owner."""
@@ -145,6 +187,26 @@ def init(
             raise typer.Exit(code=1)
 
 
+def _verbose_web_app() -> FastAPI:
+    # Reload workers start fresh interpreters. Bind tracing to each worker's lifespan.
+    from collections.abc import AsyncIterator
+    from contextlib import asynccontextmanager
+
+    from .web import create_app
+
+    server = create_app()
+    lifespan = server.router.lifespan_context
+
+    @asynccontextmanager
+    async def traced_lifespan(app: FastAPI) -> AsyncIterator[None]:
+        with _git_trace():
+            async with lifespan(app):
+                yield
+
+    server.router.lifespan_context = traced_lifespan
+    return server
+
+
 @app.command()
 def web(
     ctx: typer.Context,
@@ -152,6 +214,7 @@ def web(
     port: Annotated[int, typer.Option(min=1, max=65535)] = 8000,
     reload: Annotated[bool, typer.Option(help="Reload Python code during development.")] = False,
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Start the FastAPI server and serve the built React frontend."""
@@ -163,7 +226,12 @@ def web(
     previous = os.environ.get("PYGC_WEB_REPO")
     os.environ["PYGC_WEB_REPO"] = str(directory)
     try:
-        uvicorn.run("pygc.web:create_app", factory=True, host=host, port=port, reload=reload)
+        factory = (
+            "pygc.cli:_verbose_web_app"
+            if reload and ctx.meta.get("git_trace_active")
+            else "pygc.web:create_app"
+        )
+        uvicorn.run(factory, factory=True, host=host, port=port, reload=reload)
     finally:
         if previous is None:
             os.environ.pop("PYGC_WEB_REPO", None)
@@ -218,6 +286,7 @@ def sync_push(
         typer.Argument(help="Local branch; gc selects metadata. Defaults to the working branch."),
     ] = None,
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Finalize the selected branch, then metadata, and report the selected outcome."""
@@ -246,7 +315,11 @@ def sync_push(
 
 @pr_app.command("merge")
 def pr_merge(
-    ctx: typer.Context, identifier: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    ctx: typer.Context,
+    identifier: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Check permission, merge compare into base locally, then sync compare and metadata."""
     directory = _directory(repo_dir)
@@ -264,13 +337,21 @@ app.add_typer(node_app, name="node")
 
 
 @node_app.command("add", cls=_FinalizingCommand)
-def node_add(name: str, url: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False) -> None:
+def node_add(
+    name: str,
+    url: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
+) -> None:
     """Register NAME with its Git URL or local path."""
     _output(library.add_node(name, url, _directory(repo_dir)))
 
 
 @node_app.command("list", cls=_FinalizingCommand)
-def node_list(repo_dir: RepoDir = None, do_not_finalize: Defer = False) -> None:
+def node_list(
+    repo_dir: RepoDir = None, verbose: Verbose = False, do_not_finalize: Defer = False
+) -> None:
     """List registered nodes by name as JSON."""
     _output(library.list_nodes(_directory(repo_dir)))
 
@@ -288,6 +369,7 @@ def pr_new(
     title: str,
     comment: str = typer.Argument(""),
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Create a PR: COMPARE BASE TITLE [COMMENT]. Quote text; @- reads stdin."""
@@ -306,6 +388,7 @@ def pr_new(
 def pr_list(
     filters: Annotated[list[str] | None, typer.Argument()] = None,
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Filter with open, mine, author=, compare=, base=, title=REGEX (AND)."""
@@ -395,6 +478,7 @@ def pr_show(
         bool, typer.Option("--text", help="Show plain text with a comment tree.")
     ] = False,
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Show a pull request and all comments as JSON; --text displays a reply tree.
@@ -414,6 +498,7 @@ def pr_update(
     identifier: str,
     updates: Annotated[list[str], typer.Argument()],
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Apply compare=, base=, title=, draft/ready and close/reopen independently."""
@@ -426,6 +511,7 @@ def pr_comments(
         str, typer.Argument(metavar="PR_ID", help="Pull request ID to list comments for.")
     ],
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """List a pull request's comments as JSON, including text and reply IDs.
@@ -462,7 +548,11 @@ app.add_typer(comment_app, name="comment")
 
 @comment_app.command("add", cls=_FinalizingCommand)
 def comment_command(
-    target: str, comment: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    target: str,
+    comment: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Append quoted COMMENT to PR[:COMMENT_ID...]; @- reads stdin."""
     import asyncio
@@ -474,7 +564,11 @@ def comment_command(
 
 @comment_app.command("update", cls=_FinalizingCommand)
 def update_comment_command(
-    target: str, text: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    target: str,
+    text: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Replace PR_ID:COMMENT_ID text. Quote TEXT; @- reads stdin; empty text clears."""
     _output(library.update_comment(target, _text(text), directory=_directory(repo_dir)))
@@ -482,7 +576,7 @@ def update_comment_command(
 
 @comment_app.command("delete", cls=_FinalizingCommand)
 def delete_comment_command(
-    target: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    target: str, repo_dir: RepoDir = None, verbose: Verbose = False, do_not_finalize: Defer = False
 ) -> None:
     """Delete PR_ID:COMMENT_ID and its reply links. Main must be cleared instead."""
     _output(library.delete_comment(target, directory=_directory(repo_dir)))
@@ -499,6 +593,7 @@ def issue_new(
     title: str,
     comment: str = typer.Argument(""),
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Create an open issue: TITLE [COMMENT]. Quote text; @- reads stdin."""
@@ -513,6 +608,7 @@ def issue_new(
 def issue_list(
     filters: Annotated[list[str] | None, typer.Argument()] = None,
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """List all issues, or AND filters: open, closed, mine, author=, title=REGEX."""
@@ -524,6 +620,7 @@ def issue_update(
     identifier: str,
     updates: Annotated[list[str], typer.Argument()],
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Apply title=, close or reopen. Combined title/state updates are atomic."""
@@ -535,6 +632,7 @@ def issue_show(
     identifier: str,
     text: Annotated[bool, typer.Option("--text", help="Show details and a reply tree.")] = False,
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Show issue fields and all comments as JSON; --text displays a reply tree."""
@@ -561,7 +659,10 @@ def issue_show(
 
 @issue_app.command("comments", no_args_is_help=True, cls=_FinalizingCommand)
 def issue_comments(
-    identifier: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    identifier: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """List issue comments as JSON, including exact text and reply IDs."""
     _output(library.list_issue_comments(identifier, directory=_directory(repo_dir)))
@@ -569,7 +670,11 @@ def issue_comments(
 
 @issue_comment_app.command("add", cls=_FinalizingCommand)
 def issue_comment_add(
-    target: str, text: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    target: str,
+    text: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Append TEXT to ISSUE_ID[:COMMENT_ID...]. Quote text; @- reads stdin."""
     import asyncio
@@ -581,7 +686,11 @@ def issue_comment_add(
 
 @issue_comment_app.command("update", cls=_FinalizingCommand)
 def issue_comment_update(
-    target: str, text: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    target: str,
+    text: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Replace ISSUE_ID:COMMENT_ID text; @- reads stdin; empty text clears."""
     _output(library.update_issue_comment(target, _text(text), directory=_directory(repo_dir)))
@@ -589,7 +698,7 @@ def issue_comment_update(
 
 @issue_comment_app.command("delete", cls=_FinalizingCommand)
 def issue_comment_delete(
-    target: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    target: str, repo_dir: RepoDir = None, verbose: Verbose = False, do_not_finalize: Defer = False
 ) -> None:
     """Delete ISSUE_ID:COMMENT_ID and incoming reply links; main cannot be deleted."""
     _output(library.delete_issue_comment(target, directory=_directory(repo_dir)))
@@ -611,6 +720,7 @@ def user_add(
         list[str] | None, typer.Option("--role", help="Initial role (repeatable).")
     ] = None,
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Register a named user with a quoted OpenSSH Ed25519 public key."""
@@ -618,13 +728,17 @@ def user_add(
 
 
 @user_app.command("list", cls=_FinalizingCommand)
-def user_list(repo_dir: RepoDir = None, do_not_finalize: Defer = False) -> None:
+def user_list(
+    repo_dir: RepoDir = None, verbose: Verbose = False, do_not_finalize: Defer = False
+) -> None:
     """List registered users and their public keys."""
     _output(library.list_users(directory=_directory(repo_dir)))
 
 
 @role_app.command("list", cls=_FinalizingCommand)
-def role_list(repo_dir: RepoDir = None, do_not_finalize: Defer = False) -> None:
+def role_list(
+    repo_dir: RepoDir = None, verbose: Verbose = False, do_not_finalize: Defer = False
+) -> None:
     """List roles with their metadata and assigned users."""
     _output(library.list_roles(directory=_directory(repo_dir)))
 
@@ -634,6 +748,7 @@ def role_create(
     name: str,
     metadata: Annotated[str, typer.Argument()] = "",
     repo_dir: RepoDir = None,
+    verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
     """Create a role with optional text metadata."""
@@ -642,14 +757,20 @@ def role_create(
 
 @role_app.command("remove", cls=_FinalizingCommand)
 @role_app.command("delete", cls=_FinalizingCommand)
-def role_delete(name: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False) -> None:
+def role_delete(
+    name: str, repo_dir: RepoDir = None, verbose: Verbose = False, do_not_finalize: Defer = False
+) -> None:
     """Delete an empty role."""
     _output(library.delete_role(name, directory=_directory(repo_dir)))
 
 
 @role_app.command("assign", cls=_FinalizingCommand)
 def role_assign(
-    user: str, role: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    user: str,
+    role: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Assign a role to a user. Quote * to select all users."""
     _output(library.assign_role(user, role, directory=_directory(repo_dir)))
@@ -657,7 +778,11 @@ def role_assign(
 
 @role_app.command("unassign", cls=_FinalizingCommand)
 def role_unassign(
-    user: str, role: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    user: str,
+    role: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Remove a role from a user. Quote * to select all users."""
     _output(library.unassign_role(user, role, directory=_directory(repo_dir)))
@@ -665,21 +790,31 @@ def role_unassign(
 
 @node_app.command("update-url", cls=_FinalizingCommand)
 def change_node_url(
-    name: str, url: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    name: str,
+    url: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Change a registered node endpoint."""
     _output(library.change_node_url(name, url, directory=_directory(repo_dir)))
 
 
 @node_app.command("remove", cls=_FinalizingCommand)
-def remove_node(name: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False) -> None:
+def remove_node(
+    name: str, repo_dir: RepoDir = None, verbose: Verbose = False, do_not_finalize: Defer = False
+) -> None:
     """Remove a registered node."""
     _output(library.remove_node(name, directory=_directory(repo_dir)))
 
 
 @role_app.command("update-metadata", cls=_FinalizingCommand)
 def change_role_metadata(
-    name: str, metadata: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    name: str,
+    metadata: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Replace metadata for an existing role."""
     _output(library.change_role_metadata(name, metadata, directory=_directory(repo_dir)))
@@ -687,13 +822,19 @@ def change_role_metadata(
 
 @user_app.command("update-key", cls=_FinalizingCommand)
 def change_user_public_key(
-    name: str, public_key: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False
+    name: str,
+    public_key: str,
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+    do_not_finalize: Defer = False,
 ) -> None:
     """Replace a registered user’s Ed25519 public key."""
     _output(library.change_user_public_key(name, public_key, directory=_directory(repo_dir)))
 
 
 @user_app.command("delete", cls=_FinalizingCommand)
-def delete_user(name: str, repo_dir: RepoDir = None, do_not_finalize: Defer = False) -> None:
+def delete_user(
+    name: str, repo_dir: RepoDir = None, verbose: Verbose = False, do_not_finalize: Defer = False
+) -> None:
     """Delete a registered user and their memberships."""
     _output(library.delete_user(name, directory=_directory(repo_dir)))

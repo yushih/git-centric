@@ -165,3 +165,19 @@ def test_reload_factory_inherits_selected_repo(tmp_path, monkeypatch) -> None:
         run.side_effect = inspect_launch
         assert runner.invoke(app, ["web", "--reload", "--repo-dir", str(path)]).exit_code == 0
     assert os.environ["PYGC_WEB_REPO"] == "prior"
+
+
+def test_verbose_git_trace(tmp_path, monkeypatch) -> None:
+    from git import Repo
+
+    # An ordinary Git repository has no gc branch, so list also exercises failure cleanup.
+    monkeypatch.chdir(tmp_path)
+    Repo.init(tmp_path).close()
+    quiet = runner.invoke(app, ["node", "list"])
+    assert quiet.exit_code == 1
+    for args in (["--verbose", "node", "list"], ["node", "list", "-v"]):
+        traced = runner.invoke(app, args)
+        assert traced.exit_code == quiet.exit_code
+        assert traced.stdout == quiet.stdout
+        assert "git " in traced.stderr and quiet.stderr in traced.stderr
+    assert runner.invoke(app, ["node", "list"]).stderr == quiet.stderr

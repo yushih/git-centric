@@ -50,6 +50,7 @@ success/failure representation, typed client contract, and UI behavior.
 ## CLI and web contract
 
 - `gc` is the installed entry point. `gc help` and `gc --help` show commands.
+- All commands accept `-v` or `--verbose` at the root or leaf to log underlying Git commands to stderr.
 - Every leaf command accepts `--repo-dir PATH`, defaulting to cwd for repository
   operations. Explicit selection wins, warning on stderr when both paths are
   initialized and refer to different Git common directories. See

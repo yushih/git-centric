@@ -65,6 +65,9 @@ gc help              # includes init
 gc init --help       # describes the optional directory argument
 ```
 
+Use `gc --verbose node list` or `gc node list -v` to log the Git commands run,
+including finalization, to stderr. JSON output stays on stdout.
+
 Every command accepts `--repo-dir=PATH` (or `--repo-dir PATH`) after the command,
 for example `gc pr list --repo-dir=/path/to/repo` and
 `gc comment update PR_ID:COMMENT_ID "Text" --repo-dir=/path/to/repo`.
