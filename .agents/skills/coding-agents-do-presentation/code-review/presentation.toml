@@ -1,0 +1,36 @@
+[[pages]]
+html = """
+<h2>Why put the explanation beside the diff?</h2>
+<p>Imagine reviewing the line that sends a presentation to a newly connected browser. The broadcast loop already sends pages to reviewers. Why send them a second way?</p>
+<p>Follow <a href="#file=server%2Fmain.ts&amp;side=new&amp;line=37">the send on connection</a>. A reviewer who opens a tab after the upload missed the broadcast. This line gives that reviewer the same starting point as everyone already connected.</p>
+<p>That is the review experience the drawer is meant to support. An author can raise a question, point to the exact line that answers it, and keep the explanation visible while the reviewer inspects the surrounding code.</p>
+"""
+
+[[pages]]
+html = """
+<h2>One file defines the reading order</h2>
+<p>A reviewer might need to understand a server decision before looking at the UI that depends on it. The author sets that order with a TOML array of pages. Each page holds an HTML snippet, so a paragraph, a link to a diff hunk, and a diagram can sit together.</p>
+<p>The server validates the parsed document before publishing it. A malformed replacement leaves the current walkthrough available to readers.</p>
+<p><a href="#file=api%2Fcontract.ts&amp;side=new&amp;line=18&amp;endLine=25">Inspect the page schema and its update notification.</a></p>
+"""
+
+[[pages]]
+html = """
+<h2>One upload reaches open and future tabs</h2>
+<pre class="mermaid">flowchart TD
+  A[Author uploads TOML] --> B[Server validates pages]
+  B --> C[Keep latest presentation in memory]
+  C --> D[Notify connected review tabs]
+  C --> E[Send pages when a tab connects]
+</pre>
+<p>HTTP lets an author publish a file from the command line. The existing review WebSocket lets the server deliver it while someone is reading a diff. Keeping just the latest accepted pages makes reconnect simple. After a server restart, the author uploads the TOML file again.</p>
+<p><a href="#file=server%2Fmain.ts&amp;side=new&amp;line=24&amp;endLine=28">Follow the accepted upload into the broadcast loop.</a></p>
+"""
+
+[[pages]]
+html = """
+<h2>Let each reviewer control the pace</h2>
+<p>The left drawer gives the explanation and its evidence separate places on screen. A reviewer can scroll back to an earlier numbered page, follow its code link, or close the drawer to give a wide diff more room.</p>
+<p>Authors supply HTML, so the renderer sanitizes each snippet before inserting it. Pages containing Mermaid blocks load the diagram renderer on demand. If a diagram fails, its source stays visible and the reviewer can continue reading.</p>
+<p><a href="#file=web%2FPresentationDrawer.tsx&amp;side=new&amp;line=18&amp;endLine=35">Inspect the HTML and diagram rendering path.</a></p>
+"""

@@ -275,6 +275,7 @@ Open Nodes to list participating Git endpoints, add a node, edit its URL, or rem
 GC substitutes consistency for mergability. Although not strictly a CRDT, the data formats are designed to reduce the likehood of conflict. GC maintains the list of participating nodes. Each workflow action first result in a local commit. The commit is then first optimistically pushed to every other participating nodes. If all pushes succeeds, then we are good. If some nodes are unreachable, or reject the push because there are new local update, the local node tries to reconcile.
 
 (L1)The node list is in the __git-centric__/nodes/ directory of the __git-centric__ branch. Each node is represented by a directory, the directory name is the node name. In the node directory, the file "URL" contains the URL of the node.
+The node name `__ipfs__` is reserved.
 
 (L2)
 ```gc node add <name> <URL>``` add a node <name> at <URL>
@@ -384,6 +385,69 @@ change the rule scripts||
 
 The access control result is obtained by evaluating all Python scripts in `__git-centric__/access-control/rules/rule-*.py`. Each script exports a `eval` function that takes an action, the requesting user and its roles. `eval` should return `'grant'`, `'deny'`, None or an error. After all results are collected, deduplicated and removed of `None`, if the result set is {`'grant'`}, the access is granted; if the result set is {`'deny'`}, the access is denied; if the result set is {} or {`'grant'`, `'deny'`} or contains an error, or the `eval` function throwes an exception, the access is denied with an error message pointing out lack of result, conflicting results or presence of an error.
 
-TODO
-```gc merge <pr>```
+## Fully decentralized architecture
 
+GC supports fully decentralized deployment without any CG. This is achieved by leveragin IPFS and IPNS. In previosuly introduced "a group of peer git repos" mode, the changes initialized by one developer on their local machine are pushed to the peer repos. In decentralized mode, the changes are actively pulled into a local bare repo on each developer's machine by a daemon process. The daemon watches a well-known IPNS name for updates. The group of trusted developers share the IPNS private key. GC publishes changes to `__git-centric__` during normal finalization. Commits to other branches stay local until the developer runs `gc ipfs publish-branch <branch name>`. Each publication updates the shared IPNS name with the snapshot CID and advertised branch tips. Other peers will fetch these branches from the CID.
+
+(L1)The `__git-centric__/nodes/__ipfs__/change-index` file records that IPNS name of the change index.
+
+The change index is a directory, its subdirectories are named after IPFS peer ID, in which there are these files:
+`address`: addresses of the node
+`CID`: the CID of the git root
+For each branch of interest:
+`branches/<percent-encoded branch name>/history`: the advertised commit hash of the branch (for example, `feature%2Fone`)
+
+So if this command is run:
+```
+git fetch <IPFS-gateway>/ipfs/<CID> <branch name>
+```
+The `FETCH_HEAD` should be equal to the commit hash in `branches/<branch name>/history`.
+
+(L2)The daemon behavior:
+On first start, the daemon creates a persistent bare repository associated with the working repo selected by PWD or --repo-dir. On restart it reopens that repository. Incoming branches are reconciled there, and developers can fetch them into their working repo. Only published tips and their reachable objects belong in a published snapshot.
+
+The daemon gets the IPNS name of the change index.
+
+The daemon fetches the change index and runs the change handler, defined below.
+
+The daemon subscribes to (or polls at 30 seconds interval) the change index. When a new version is published, downloads it into a temporay directory and runs the change handler.
+
+The change handler:
+
+update = false
+For each subdirectory/node of the change index directory:
+  For each branch in `branches/`:
+    read the commit hash from `history`
+    if the bare repo doesn't have <branch>:
+      pull it from the <IPFS-gateway>/ipfs/<CID> repo to the bare repo
+    else if the commit hash is already in <branch> of the bare repo:
+      continue
+    else
+      git fetch <IPFS-gateway>/ipfs/<CID> <branch name>
+      if FETCH_HEAD successfully fast-forward merge into local <branch> in the bare repo
+        continue
+      else if FETCH_HEAD successfully merge into local <branch> in the bare repo
+        record the reconciled tip in the change index only if both parents were already published or explicitly submitted for publication
+        if the tip was recorded, set update = true
+      else // FETCH_HEAD has conflict with the bare repo's <branch>
+        print conspicuous error message in red
+if update is true:
+  update the IPNS name with the updated change index
+
+The daemon also listens on a HTTP JSON RPC endpoint to handle these requests:
+
+1. publish-branch
+parameter: branch name
+behavior: pull the specified branch from the working repo to the bare repo, udpate the change index to reflect the the new commit for the current node and the designated branch
+
+The daemon writes the server address (http://localhost:<port>) into the file `__git-centric__/ipfs-daemon-address` in the git working tree of the working repo, so that CLI commands know how to call the daemon.
+
+`gc ipfs daemon --ipfs-gateway <gateway URL> --ipns-key <Kubo key alias>`: executes the daemon as specified above.
+
+`gc ipfs publish-branch <branch name>`: calls the daemon HTTP JSON RPC publish-branch
+
+`gc web` automatically discovers if the designated repo is in IPFS mode. If yes, it runs against the bare repo associated with the working repo.
+
+See the [setup instructions](pygc/README.md#ipfs-replication) and the [IPFS Git hosting guide](https://docs.ipfs.tech/how-to/host-git-repo/).
+
+### Open access to the general public

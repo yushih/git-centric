@@ -5,6 +5,7 @@ from pathlib import Path
 
 from git import Repo
 
+from .constants import IPFS_BARE
 from .initialization import _branch_oid, _failure, _has_gc_directory
 from .result import Result, Success
 
@@ -39,3 +40,8 @@ def get_repository(directory: str | Path = ".") -> Result[RepositoryContext]:
             )
     except Exception as exc:
         return _failure(exc)
+
+
+def ipfs_bare_path(repo: Repo) -> Path:
+    """Each working repository owns one persistent IPFS replica."""
+    return Path(repo.common_dir).resolve() / IPFS_BARE

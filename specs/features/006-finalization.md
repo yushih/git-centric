@@ -27,6 +27,8 @@ Deferral skips all peer contact and annotates the local metadata tip.
   fast-forward protection. Notes should be idempotent for an identical message.
   Failures may leave earlier successful pushes or reconciliations in place.
 
+When metadata selects [IPFS replication](008-decentralized-mode.md), finalization publishes the selected branch through the repository daemon. CLI PR merge automatically finalizes only metadata in this mode. Explicit deferral retains the local note behavior.
+
 ## Plan and acceptance checks
 
 Reuse node discovery, tree merging and Git plumbing. Separate peer transport,

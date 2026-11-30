@@ -1,0 +1,337 @@
+"""Exercise publication with independent Git reads and optional isolated Kubo nodes."""
+
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from git import Repo
+from policy_setup import grant_writes
+from test_initialization import git, isolated_git_config, repo  # noqa: F401
+
+from pygc import FailureReason, Success, add_node, configure_ipfs, initialize_gc, list_nodes
+from pygc.library.constants import GC_BRANCH
+from pygc.library.ipfs import Replica, _advance, _snapshot
+from pygc.library.metadata import _Problem
+from pygc.web import create_app
+
+
+def test_snapshot_excludes_private_objects(repo, tmp_path):  # noqa: F811
+    # A packed source may contain both versions. The export must omit the later object.
+    git(repo, "commit", "--allow-empty", "-m", "published")
+    public = git(repo, "rev-parse", "HEAD")
+    git(repo, "commit", "--allow-empty", "-m", "private")
+    private = git(repo, "rev-parse", "HEAD")
+    git(repo, "gc")
+    target = tmp_path / "export"
+    with Repo(repo) as source:
+        _snapshot(source, {"topic/one": public}, target)
+    assert git(target, "rev-parse", "refs/heads/topic/one") == public
+    assert public in (target / "info/refs").read_text()
+    assert subprocess.run(["git", "-C", target, "cat-file", "-e", private]).returncode != 0
+
+
+def test_enrollment(repo):  # noqa: F811
+    # Enrollment is idempotent and excludes the reserved transport from Git peers.
+    initialize_gc(repo)
+    grant_writes(repo)
+    assert add_node("__ipfs__", "old", repo).reason == FailureReason.INVALID_ARGUMENT
+    assert configure_ipfs("k51test", repo) == Success("k51test")
+    tip = git(repo, "rev-parse", GC_BRANCH)
+    assert configure_ipfs("k51test", repo) == Success("k51test")
+    assert git(repo, "rev-parse", GC_BRANCH) == tip
+    assert list_nodes(repo) == Success([])
+
+
+def test_reconciliation_conflict(repo, tmp_path):  # noqa: F811
+    # Divergent edits preserve the previous bare tip and the developer's checkout.
+    tracked = repo / "tracked"
+    for branch in ("base", "left", "right"):
+        if branch != "base":
+            git(repo, "switch", "-c", branch, "main")
+        tracked.write_text(branch)
+        git(repo, "add", "tracked")
+        git(repo, "commit", "-m", branch)
+    with Repo.clone_from(repo, tmp_path / "bare", bare=True) as bare:
+        left = bare.commit("left").hexsha
+        with pytest.raises(_Problem, match="Conflict"):
+            _advance(bare, "left", bare.commit("right").hexsha)
+        assert bare.commit("left").hexsha == left
+        assert tracked.read_text() == "right"
+
+
+@contextmanager
+def kubo_node(path):
+    # The Kubo test profile has empty bootstrap and random loopback-only listeners.
+    env = {**os.environ, "IPFS_PATH": str(path)}
+
+    def command(*args):
+        return subprocess.check_output(["ipfs", *args], env=env, text=True, timeout=90).strip()
+
+    command("init", "--profile=test")
+    logfile = path / "daemon.log"
+    with logfile.open("w") as stream:
+        proc = subprocess.Popen(
+            ["ipfs", "daemon", "--routing=dhtserver"],
+            env=env,
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+        )
+    try:
+        for _ in range(200):
+            logs = logfile.read_text()
+            if "Daemon is ready" in logs:
+                break
+            assert proc.poll() is None, logs
+            time.sleep(0.05)
+        gateway = re.search(r"Gateway server listening on /ip4/127.0.0.1/tcp/(\d+)", logs)
+        assert gateway, logs
+        yield command, "http://127.0.0.1:" + gateway[1]
+    finally:
+        proc.terminate()
+        proc.wait(timeout=15)
+
+
+@contextmanager
+def gc_daemon(command, worktree, gateway):
+    args = [
+        command,
+        "ipfs",
+        "daemon",
+        "--ipfs-gateway",
+        gateway,
+        "--ipns-key",
+        "group",
+        "--repo-dir",
+        str(worktree),
+    ]
+    address = worktree / "__git-centric__" / "ipfs-daemon-address"
+    proc = subprocess.Popen(args)
+    try:
+        for _ in range(200):
+            assert proc.poll() is None
+            if address.exists():
+                break
+            time.sleep(0.05)
+        assert address.is_file()
+        yield args
+    finally:
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGINT)
+        proc.wait(timeout=30)
+        assert not address.exists()
+
+
+@pytest.mark.skipif(not os.environ.get("GC_TEST_KUBO"), reason="set GC_TEST_KUBO with ipfs on PATH")
+def test_two_kubo_peers(repo, tmp_path, monkeypatch):  # noqa: F811
+    # Two independent peer IDs share only the IPNS signing key. Check stock Git
+    # through the receiving gateway and reopen both bare repos between operations.
+    assert shutil.which("ipfs")
+    first, second = tmp_path / "kubo1", tmp_path / "kubo2"
+    monkeypatch.chdir(repo)
+    with ExitStack() as stack:
+        one, gateway1 = stack.enter_context(kubo_node(first))
+        two, gateway2 = stack.enter_context(kubo_node(second))
+        two("swarm", "connect", json.loads(one("id"))["Addresses"][0])
+        key = one("key", "gen", "group")
+        secret = tmp_path / "group.key"
+        one("key", "export", "group", "-o", str(secret))
+        two("key", "import", "group", str(secret))
+        empty = tmp_path / "index"
+        empty.mkdir()
+        one("name", "publish", "--key=group", "/ipfs/" + one("add", "-Qr", str(empty)))
+        git(repo, "commit", "--allow-empty", "-m", "published")
+        advertised = git(repo, "rev-parse", "HEAD")
+        initialize_gc(repo)
+        grant_writes(repo)
+        command = str(Path(sys.executable).with_name("gc"))
+
+        def gc(*args):
+            return subprocess.check_output([command, *args, "--repo-dir", str(repo)], text=True)
+
+        gc("ipfs", "enable", key)
+        remote = repo / ".git" / "gc-ipfs.git"
+        receiver = tmp_path / "receiver"
+        bare2 = stack.enter_context(Repo.init(receiver, bare=True))
+
+        monkeypatch.setenv("IPFS_PATH", str(first))
+        with gc_daemon(command, repo, gateway1) as args:
+            # A second writer cannot replace the discovery record.
+            second_daemon = subprocess.run(args, capture_output=True, text=True)
+            assert second_daemon.returncode == 1 and "already running" in second_daemon.stderr
+            gc("ipfs", "publish-branch", "main")
+            git(repo, "commit", "--allow-empty", "-m", "private")
+            private = git(repo, "rev-parse", "HEAD")
+            old_metadata = git(remote, "rev-parse", GC_BRANCH)
+            gc("issue", "new", "deferred", "--do-not-finalize")
+            assert git(remote, "rev-parse", GC_BRANCH) == old_metadata
+            gc("issue", "new", "publish metadata")
+            assert git(remote, "rev-parse", GC_BRANCH) == git(repo, "rev-parse", GC_BRANCH)
+            # A web mutation lands only in the bare repo. Its subsequent
+            # finalization must publish that version even with a stale checkout.
+            with TestClient(
+                create_app(directory=repo), base_url="http://localhost", client=("127.0.0.1", 38123)
+            ) as client:
+                result = client.post(
+                    "/api/rpc",
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "issues.create",
+                        "params": {"title": "from web"},
+                    },
+                )
+                assert "result" in result.json(), result.json()
+                assert client.post("/api/finalization").status_code == 202
+            assert git(remote, "rev-parse", GC_BRANCH) != git(repo, "rev-parse", GC_BRANCH)
+            assert git(remote, "rev-parse", "refs/gc-ipfs/published/" + GC_BRANCH) == git(
+                remote, "rev-parse", GC_BRANCH
+            )
+            snapshot = json.loads(gc("ipfs", "publish-branch", GC_BRANCH))
+        assert git(remote, "rev-parse", "main") == advertised
+        # Direct fetch bypasses the daemon and tests Kubo's actual static gateway.
+        git(receiver, "fetch", f"{gateway2}/ipfs/{snapshot['cid']}", "main")
+        assert git(receiver, "rev-parse", "FETCH_HEAD") == advertised
+        monkeypatch.setenv("IPFS_PATH", str(second))
+        Replica(bare2, bare2, key, gateway2, "group").poll()
+        assert git(receiver, "rev-parse", "refs/heads/main") == advertised
+        monkeypatch.setenv("IPFS_PATH", str(first))
+        with gc_daemon(command, repo, gateway1):
+            gc("ipfs", "publish-branch", "main")
+        monkeypatch.setenv("IPFS_PATH", str(second))
+        with Repo(receiver) as reopened:
+            Replica(reopened, reopened, key, gateway2, "group").poll()
+        assert git(receiver, "rev-parse", "refs/heads/main") == private
+
+        # The other signer now adds its own slashed branch to the same index.
+        # The first daemon is offline until restart. Its checkout stays private.
+        git(receiver, "branch", "topic/history", private)
+        Replica(bare2, bare2, key, gateway2, "group").publish("topic/history", True)
+        monkeypatch.setenv("IPFS_PATH", str(first))
+        with gc_daemon(command, repo, gateway1):
+            for _ in range(100):
+                found = subprocess.run(
+                    ["git", "-C", remote, "rev-parse", "--verify", "refs/heads/topic/history"],
+                    capture_output=True,
+                    text=True,
+                )
+                if found.returncode == 0:
+                    break
+                time.sleep(0.1)
+            assert found.stdout.strip() == private
+            assert git(repo, "branch", "--list", "topic/history") == ""
+            git(repo, "fetch", str(remote), "topic/history")
+            assert git(repo, "rev-parse", "FETCH_HEAD") == private
+            # Return the signing turn to the first node. Its publication must
+            # retain the second node's entry after the handoff.
+            git(repo, "branch", "round-trip", private)
+            gc("ipfs", "publish-branch", "round-trip")
+        monkeypatch.setenv("IPFS_PATH", str(second))
+        Replica(bare2, bare2, key, gateway2, "group").poll()
+        assert git(receiver, "rev-parse", "refs/heads/round-trip") == private
+
+
+def test_interrupted_publication_replays_pinned_tip(repo, tmp_path, monkeypatch):  # noqa: F811
+    # Fail after snapshot and index upload. Replay uses the original queued tip
+    # even after a developer commits again and the daemon reopens its bare repo.
+    from pygc.library import ipfs
+
+    git(repo, "commit", "--allow-empty", "-m", "requested")
+    expected = git(repo, "rev-parse", "HEAD")
+    attempts = []
+
+    def kubo(*args):
+        if args[:2] == ("key", "list"):
+            return "k51test group"
+        if args == ("id",):
+            return '{"ID":"peerA","Addresses":[]}'
+        if args[:2] == ("name", "resolve"):
+            return "/ipfs/empty"
+        if args[0] == "get":
+            Path(args[2]).mkdir()
+            return ""
+        if args[0] == "add":
+            return "snapshot" if Path(args[-1]).name == "repo.git" else "index"
+        assert args[:2] == ("name", "publish")
+        attempts.append(args)
+        if len(attempts) == 1:
+            raise OSError("IPNS unavailable")
+        return ""
+
+    monkeypatch.setattr(ipfs, "_kubo", kubo)
+    path = tmp_path / "bare"
+    with Repo(repo) as working, Repo.clone_from(repo, path, bare=True) as bare:
+        replica = Replica(working, bare, "k51test", "http://localhost:8080", "group")
+        with pytest.raises(OSError, match="IPNS unavailable"):
+            replica.publish("main", False)
+        assert replica.pending.is_file()
+    git(repo, "commit", "--allow-empty", "-m", "later private commit")
+    with Repo(repo) as working, Repo(path) as reopened:
+        replica = Replica(working, reopened, "k51test", "http://localhost:8080", "group")
+        replica.poll()
+        assert not replica.pending.exists()
+        assert git(path, "rev-parse", "refs/gc-ipfs/published/main") == expected
+        assert len(attempts) == 2
+
+
+def test_clean_merge_and_concurrent_writer(repo, tmp_path, monkeypatch):  # noqa: F811
+    # Clean divergence combines both trees and records both parents. If the ref
+    # advances after tree computation, compare-and-swap preserves the winner.
+    from git.exc import GitCommandError
+
+    from pygc.library import consensus
+
+    git(repo, "commit", "--allow-empty", "-m", "base")
+    for branch in ("left", "right"):
+        git(repo, "switch", "-c", branch, "main")
+        (repo / branch).write_text(branch)
+        git(repo, "add", branch)
+        git(repo, "commit", "-m", branch)
+    path = tmp_path / "bare"
+    with Repo.clone_from(repo, path, bare=True) as bare:
+        left, right = (git(path, "rev-parse", branch) for branch in ("left", "right"))
+        tip, merged = _advance(bare, "left", right, "peerB")
+        assert merged and git(path, "show", "-s", "--format=%P", tip) == f"{left} {right}"
+        assert git(path, "ls-tree", "--name-only", tip).splitlines() == ["left", "right"]
+        git(path, "branch", "race", left)
+        publish = consensus.publish_commit
+
+        def race(repository, commit, parent, *, branch_ref):
+            git(path, "update-ref", branch_ref, tip, parent)
+            publish(repository, commit, parent, branch_ref=branch_ref)
+
+        monkeypatch.setattr(consensus, "publish_commit", race)
+        with pytest.raises(GitCommandError):
+            _advance(bare, "race", right, "peerB")
+        assert git(path, "rev-parse", "race") == tip
+
+
+def test_malformed_index_and_missing_daemon(repo, tmp_path):  # noqa: F811
+    # Invalid records fail before any reconciliation. A missing daemon has a
+    # distinct error, and an explicit retry cannot alter the working branch.
+    from pygc import finalize
+    from pygc.library.ipfs import _records
+
+    index = tmp_path / "index"
+    node = index / "peer"
+    branch = node / "branches" / "topic%2Fone"
+    branch.mkdir(parents=True)
+    (node / "CID").write_text("cid")
+    (node / "address").write_text("")
+    (branch / "history").write_text("bad")
+    with pytest.raises(ValueError, match="object ID"):
+        list(_records(index))
+    initialize_gc(repo)
+    grant_writes(repo)
+    configure_ipfs("k51test", repo)
+    saved = git(repo, "rev-parse", GC_BRANCH)
+    assert finalize(repo).reason == FailureReason.DAEMON_UNAVAILABLE
+    assert git(repo, "rev-parse", GC_BRANCH) == saved

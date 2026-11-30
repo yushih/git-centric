@@ -8,7 +8,7 @@ from urllib.parse import quote
 from git import Repo
 
 from .constants import GC_DIRECTORY, GC_REF, GIT_DIRECTORY_MODE, GIT_REGULAR_FILE_MODE
-from .initialization import _git
+from .initialization import _git, _git_result
 from .result import FailureReason
 
 
@@ -125,3 +125,16 @@ def _tokens(tokens: Sequence[str], keys: set[str], flags: set[str]) -> dict[str,
                 continue
         _reject(FailureReason.INVALID_ARGUMENT, f"Invalid or repeated argument: {token}")
     return result
+
+
+def branch_ref(repo: Repo, branch: str) -> str:
+    """Validate a local branch argument before using it in a refspec."""
+    ref = f"refs/heads/{branch}"
+    if (
+        not branch
+        or "\0" in branch
+        or branch.startswith("-")
+        or _git_result(repo, "check-ref-format", ref)[0]
+    ):
+        _reject(FailureReason.INVALID_ARGUMENT, "Invalid branch name")
+    return ref

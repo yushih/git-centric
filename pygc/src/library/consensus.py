@@ -11,7 +11,8 @@ from git.exc import GitCommandError
 
 from .constants import FINALIZE_TEMP_PREFIX, GC_BRANCH, GC_REF, GIT_NOTES_REF
 from .initialization import _branch_oid, _failure, _git, _git_result, _has_gc_directory
-from .metadata import _reject, publish_commit
+from .ipfs_client import request_publish
+from .metadata import _reject, branch_ref, publish_commit
 from .nodes import Node, _Registry, _run
 from .result import Failure, FailureReason, Result, Success
 
@@ -138,14 +139,7 @@ def _mark_unfinalized(repo: Repo, tip: str, ref: str) -> None:
 
 def _finalize(registry: _Registry, branch: str) -> Finalization:
     repo = registry.repo
-    ref = f"refs/heads/{branch}"
-    if (
-        not branch
-        or "\0" in branch
-        or branch.startswith("-")
-        or _git_result(repo, "check-ref-format", ref)[0]
-    ):
-        _reject(FailureReason.INVALID_ARGUMENT, "Invalid branch name")
+    ref = branch_ref(repo, branch)
     tip = registry.parent if ref == GC_REF else _branch_oid(repo, ref)
     if tip is None:
         _reject(FailureReason.BRANCH_NOT_FOUND, f"Branch not found: {branch}")
@@ -224,6 +218,12 @@ def finalize(directory: str | Path = ".", branch: str = GC_BRANCH) -> Result[Fin
     """Finalize a local branch using the nodes registered in metadata."""
 
     def run(registry: _Registry) -> Finalization:
+        if registry.index_name:
+            published = request_publish(registry.repo, branch)
+            if isinstance(published, Failure):
+                _reject(published.reason, published.detail)
+            return Finalization(True, published.value["tip"], (), (), ())
+
         # Registry entries are data. Disable executable Git remote helpers
         # and interactive credential prompts when contacting their endpoints.
         with registry.repo.git.custom_environment(

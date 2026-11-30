@@ -33,7 +33,15 @@ from .issues import (
     update_issue,
     update_issue_comment,
 )
-from .nodes import Node, add_node, change_node_url, list_nodes, remove_node
+from .nodes import (
+    Node,
+    add_node,
+    change_node_url,
+    configure_ipfs,
+    ipfs_index,
+    list_nodes,
+    remove_node,
+)
 from .pull_requests import (
     Comment,
     FileChange,
@@ -81,6 +89,8 @@ __all__ = [
     "Node",
     "add_node",
     "list_nodes",
+    "configure_ipfs",
+    "ipfs_index",
     "RepositoryContext",
     "get_repository",
     "Issue",

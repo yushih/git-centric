@@ -9,7 +9,7 @@ replication, remote configuration, and RPC exposure are outside this change.
   Store the literal name as a directory under `__git-centric__/nodes/` on the
   metadata branch and the UTF-8 endpoint in a regular file named `URL`.
   Accept a nonblank printable name excluding slash, backslash, dot, dot-dot
-  and case-insensitive .git. Endpoints are nonblank printable strings,
+  and case-insensitive .git. Reserve `__ipfs__` for the [shared IPNS index](008-decentralized-mode.md). Existing URL peers with that name remain readable and must be removed or renamed before enrollment. Endpoints are nonblank printable strings,
   including local paths and scp-style addresses.
 - NODE-002: `gc node list` returns a JSON array sorted by name. An absent
   nodes directory means an empty list. Both commands accept --repo-dir.

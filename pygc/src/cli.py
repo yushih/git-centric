@@ -15,7 +15,9 @@ from typer._click.core import Context as ClickContext
 from typer.core import TyperCommand, TyperGroup
 
 from . import library
+from .ipfs_daemon import run_daemon
 from .library.constants import GC_BRANCH
+from .library.nodes import configure_ipfs, ipfs_index
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -327,7 +329,12 @@ def pr_merge(
     _output(result)
     if isinstance(result, library.Success):
         defer = ctx.obj or do_not_finalize
-        if not defer and result.value.compare != GC_BRANCH:
+        mode = ipfs_index(directory)
+        if (
+            not defer
+            and result.value.compare != GC_BRANCH
+            and not (isinstance(mode, library.Success) and mode.value)
+        ):
             _complete(directory, False, branch=result.value.compare)
         _complete(directory, defer)
 
@@ -838,3 +845,36 @@ def delete_user(
 ) -> None:
     """Delete a registered user and their memberships."""
     _output(library.delete_user(name, directory=_directory(repo_dir)))
+
+
+ipfs_app = typer.Typer(
+    no_args_is_help=True, help="Replicate published Git branches through a shared IPNS index."
+)
+app.add_typer(ipfs_app, name="ipfs")
+
+
+@ipfs_app.command("enable")
+def ipfs_enable(name: str, repo_dir: RepoDir = None, verbose: Verbose = False) -> None:
+    """Record the shared IPNS key ID in metadata before starting the daemon."""
+    _output(configure_ipfs(name, _directory(repo_dir)))
+
+
+@ipfs_app.command("daemon")
+def ipfs_daemon(
+    ipfs_gateway: Annotated[str, typer.Option("--ipfs-gateway")],
+    key: Annotated[
+        str, typer.Option("--ipns-key", "--IPNS-private-key", help="Imported Kubo key alias.")
+    ],
+    repo_dir: RepoDir = None,
+    verbose: Verbose = False,
+) -> None:
+    """Poll the shared index and serve local publication requests."""
+    _output(run_daemon(_directory(repo_dir), ipfs_gateway, key))
+
+
+@ipfs_app.command("publish-branch")
+def ipfs_publish(branch: str, repo_dir: RepoDir = None, verbose: Verbose = False) -> None:
+    """Publish this branch through the running daemon."""
+    from .library.ipfs_client import publish_branch
+
+    _output(publish_branch(_directory(repo_dir), branch))

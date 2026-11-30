@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "coding-agents-do-presentation": {
+      "source": "yushih/coding-agents-do-presentation",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "159b05c80afc576843f08bcfcb09a946d6678d54da817a9d99784ec7d1b8f138"
+    }
+  }
+}

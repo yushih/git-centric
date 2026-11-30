@@ -10,8 +10,12 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from git import Repo
 from starlette.concurrency import run_in_threadpool
 
+from .library.nodes import ipfs_index
+from .library.repository import ipfs_bare_path
+from .library.result import Success
 from .rpc import error, handle, repository_methods
 from .web_finalization import WebFinalization
 
@@ -40,6 +44,13 @@ def _local_write(request: Request) -> bool:
 
 def create_app(static_dir: Path | None = None, *, directory: Path | None = None) -> FastAPI:
     selected = (directory or Path(os.environ.get("PYGC_WEB_REPO", "."))).resolve()
+    mode = ipfs_index(selected)
+    if isinstance(mode, Success) and mode.value:
+        with Repo(selected, search_parent_directories=True) as repo:
+            if not repo.bare:
+                selected = ipfs_bare_path(repo)
+                if not selected.is_dir():
+                    raise RuntimeError("Start gc ipfs daemon before gc web")
     methods = repository_methods(selected)
     finalization = WebFinalization(selected)
 

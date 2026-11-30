@@ -15,6 +15,7 @@ evidence. This workflow is local Markdown and requires no external SDD tooling.
 | [features/005-nodes.md](features/005-nodes.md) | Register and list participating nodes | See feature evidence |
 | [features/006-finalization.md](features/006-finalization.md) | Finalize metadata with participating nodes | See feature evidence |
 | [features/007-access.md](features/007-access.md) | Users, Ed25519 keys and role membership | See feature evidence |
+| [features/008-decentralized-mode.md](features/008-decentralized-mode.md) | IPFS replication, daemon lifecycle and publication | Implemented; see feature evidence |
 | [templates/change.md](templates/change.md) | Spec, plan, task, and evidence template for new work | Reusable template |
 
 The baseline captures the session's decisions and current implementation. It does

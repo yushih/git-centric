@@ -24,6 +24,7 @@ class FailureReason(StrEnum):
     BRANCH_CONFLICT = "branch_conflict"
     CONFLICT_CHANGE = "conflict_change"
     GIT_ERROR = "git_error"
+    DAEMON_UNAVAILABLE = "daemon_unavailable"
     IO_ERROR = "io_error"
     UNEXPECTED_ERROR = "unexpected_error"
 

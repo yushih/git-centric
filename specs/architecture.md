@@ -79,6 +79,8 @@ The client validates the envelope, matching ID, error shape, and result type.
 Synchronous library calls execute in a worker thread. Keep library exports separate
 from the RPC allowlist; adding an export must not automatically expose it remotely.
 
+The optional [IPFS transport](features/008-decentralized-mode.md) uses the local Kubo CLI, one persistent bare replica per Git common directory, and a loopback publication daemon. The CLI and web share mode-aware finalization. The daemon maintains distinct refs for advertised tips so local web writes cannot enter a snapshot implicitly.
+
 ## Existing verification map
 
 | Behavior | Evidence source |

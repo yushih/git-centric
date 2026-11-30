@@ -220,6 +220,28 @@ when available. Additional actions during a running round queue one follow-up
 round. If the trigger request fails, use **Retry finalization** in the header.
 Status is shared across tabs of the running server and resets on server restart.
 
+### IPFS replication
+
+Use a running Kubo daemon with the `ipfs` executable on PATH and a reachable HTTP(S) gateway. The GC daemon currently uses POSIX file locking. Trusted participants each have their own Kubo node identity and import the same IPNS signing key into their local Kubo keystore. For a new group, one participant creates the key and publishes an empty directory as the initial index **once**:
+
+```sh
+ipfs key gen gc-group
+mkdir empty-change-index
+ipfs add -Qr empty-change-index
+ipfs name publish --key=gc-group /ipfs/<empty-directory-CID>
+```
+
+Distribute the shared key privately using Kubo's key export/import commands. Use the base36 ID shown by `ipfs key list -l` on each node. Enroll the shared Git repository once, then distribute that metadata commit to the participants. In each working clone run the daemon in the foreground:
+
+```sh
+gc ipfs enable <shared-IPNS-key-ID>
+gc ipfs daemon --ipfs-gateway http://127.0.0.1:8080 --ipns-key gc-group
+```
+
+Normal CLI finalization publishes metadata through the daemon. Use `--do-not-finalize` to defer it. Publish an ordinary branch explicitly with `gc ipfs publish-branch feature/one`. The command returns the branch, published tip and snapshot CID. Stock Git can fetch that branch from `http://127.0.0.1:8080/ipfs/<CID>`. Each snapshot contains the latest advertised tips and their reachable objects. Kubo pins published snapshots and indexes locally; operators manage retention. The export uses Git's static HTTP repository format. [IPFS Git hosting guide](https://docs.ipfs.tech/how-to/host-git-repo/)
+
+The daemon polls every 30 seconds and keeps incoming tips in `gc-ipfs.git` under the working repository's Git common directory. For a standard clone, use `git fetch .git/gc-ipfs.git feature/one` and inspect or merge `FETCH_HEAD`. Conflicts preserve the current tip. `gc web` reads and writes the bare replica. If publication fails after a local command succeeds, retry publication of the branch. Pending uploads in the replica are retried on polling and restart. Simultaneous writers to the shared IPNS name can overwrite announcements.
+
 ### Pull requests and conversations
 
 Run `gc init` first. All supplied branch names must identify existing local

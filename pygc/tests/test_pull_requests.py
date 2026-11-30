@@ -1104,3 +1104,24 @@ def test_deferred_fast_forward(ready: Path, tmp_path: Path) -> None:
     assert git(ready, "rev-parse", "main") == git(ready, "rev-parse", item.compare)
     assert git(ready, "notes", "show", GC_REF) == "not finalized"
     assert git(peer, "for-each-ref") == ""
+
+
+def test_ipfs_merge_only_publishes_metadata(ready: Path, monkeypatch) -> None:
+    # An ordinary CLI merge changes the base locally. Only the metadata tip
+    # crosses the daemon boundary, even though the compare tip is available.
+    from pygc import configure_ipfs
+    from pygc.library import consensus
+
+    assert configure_ipfs("k51test", ready) == Success("k51test")
+    item = create(ready)
+    published = []
+
+    def publish(repository, branch):
+        published.append(branch)
+        return Success({"branch": branch, "tip": repository.commit(branch).hexsha, "cid": "cid"})
+
+    monkeypatch.setattr(consensus, "request_publish", publish)
+    result = CliRunner().invoke(app, ["pr", "merge", item.id, "--repo-dir", str(ready)])
+    assert result.exit_code == 0, result.output
+    assert git(ready, "rev-parse", "main") == git(ready, "rev-parse", "feature/login")
+    assert published == ["__git-centric__"]
