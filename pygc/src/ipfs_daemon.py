@@ -92,6 +92,7 @@ def _serve(replica: Replica, worktree: Path) -> None:
                 if call.get("jsonrpc") != "2.0":
                     raise ValueError("Expected JSON-RPC 2.0")
                 params = call["params"]
+                result: object
                 if call.get("method") == "change-index.inspect":
                     if params != {}:
                         raise ValueError("Inspection takes no parameters")

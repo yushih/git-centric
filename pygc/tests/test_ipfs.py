@@ -237,9 +237,9 @@ def test_two_kubo_peers(repo, tmp_path, monkeypatch):  # noqa: F811
             published = json.loads(gc("ipfs", "publish-branch", "main"))
             peer = json.loads(one("id"))["ID"]
             files = json.loads(gc("ipfs", "change-index", "inspect"))
-            assert files[f"{peer}/CID"] == published["cid"]
-            assert files[f"{peer}/branches/main/history"] == advertised
-            assert files[f"{peer}/address"].splitlines()
+            assert files[peer]["CID"] == published["cid"]
+            assert files[peer]["branches"]["main"]["history"] == advertised
+            assert files[peer]["address"].splitlines()
             git(repo, "commit", "--allow-empty", "-m", "private")
             private = git(repo, "rev-parse", "HEAD")
             old_metadata = git(remote, "rev-parse", GC_BRANCH)
@@ -298,6 +298,10 @@ def test_two_kubo_peers(repo, tmp_path, monkeypatch):  # noqa: F811
                 if found.returncode == 0:
                     break
                 time.sleep(0.1)
+            # An encoded slash stays inside the branch directory name in JSON.
+            index = json.loads(gc("ipfs", "change-index", "inspect"))
+            peer2 = json.loads(two("id"))["ID"]
+            assert index[peer2]["branches"]["topic%2Fhistory"]["history"] == private
             assert found.stdout.strip() == private
             assert git(repo, "branch", "--list", "topic/history") == ""
             git(repo, "fetch", str(remote), "topic/history")

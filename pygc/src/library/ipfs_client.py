@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 from urllib.request import ProxyHandler, Request, build_opener
 
 from git import Repo
@@ -11,8 +12,11 @@ from .initialization import _failure
 from .repository import ipfs_bare_path
 from .result import Failure, FailureReason, Result, Success
 
+if TYPE_CHECKING:
+    from .ipfs import IndexDirectory
 
-def _request(repo: Repo, method: str, params: dict[str, object]) -> Result[dict[str, str]]:
+
+def _request(repo: Repo, method: str, params: dict[str, object]) -> Result[dict[str, Any]]:
     """Use private Git-directory discovery even when the web app opens the bare replica."""
     try:
         bare = Path(repo.git_dir).resolve()
@@ -51,7 +55,7 @@ def request_publish(repo: Repo, branch: str) -> Result[dict[str, str]]:
     return _request(repo, "publish-branch", {"branch": branch, "from_bare": from_bare})
 
 
-def inspect_change_index(directory: Path) -> Result[dict[str, str]]:
+def inspect_change_index(directory: Path) -> Result["IndexDirectory"]:
     """Read the shared index through the daemon serving the selected repository."""
     try:
         with Repo(directory, search_parent_directories=True) as repo:

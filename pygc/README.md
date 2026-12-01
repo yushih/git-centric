@@ -240,7 +240,7 @@ gc ipfs daemon --ipfs-gateway http://127.0.0.1:8080 --ipns-key gc-group
 
 Normal CLI finalization publishes metadata through the daemon. Use `--do-not-finalize` to defer it. Publish an ordinary branch explicitly with `gc ipfs publish-branch feature/one`. The command returns the branch, published tip and snapshot CID. Stock Git can fetch that branch from `http://127.0.0.1:8080/ipfs/<CID>`. Each snapshot contains the latest advertised tips and their reachable objects. Kubo pins published snapshots and indexes locally; operators manage retention. The export uses Git's static HTTP repository format. [IPFS Git hosting guide](https://docs.ipfs.tech/how-to/host-git-repo/)
 
-With the daemon running, use `gc ipfs change-index inspect` to print the current shared index as JSON. Each key is a relative file path, such as `<peer>/branches/feature%2Fone/history`, and its value is the file contents. An empty index prints `{}`.
+With the daemon running, use `gc ipfs change-index inspect` to print the current shared index as JSON. Each directory is a JSON object keyed by entry name. For example, `index[peer]["branches"]["feature%2Fone"]["history"]` contains the advertised commit hash. An empty index prints `{}`.
 
 The daemon polls every 30 seconds and keeps incoming tips in `gc-ipfs.git` under the working repository's Git common directory. For a standard clone, use `git fetch .git/gc-ipfs.git feature/one` and inspect or merge `FETCH_HEAD`. Conflicts preserve the current tip. `gc web` reads and writes the bare replica. If publication fails after a local command succeeds, retry publication of the branch. Pending uploads in the replica are retried on polling and restart. Simultaneous writers to the shared IPNS name can overwrite announcements.
 

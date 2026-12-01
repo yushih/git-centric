@@ -35,7 +35,7 @@ Full suite result: **174 passed**, with one existing Starlette TestClient deprec
 
 Repository-wide Ruff lint, formatting and mypy report existing issues in `src/library/rules-merger-can-merge.py`. The same checks pass with that pre-existing file excluded. The live integration requires permission to bind loopback sockets. An initial sandboxed full suite stalled in the existing HTTP tests and was terminated before rerunning with loopback enabled.
 
-**IPFS-007, inspect the change index.** `gc ipfs change-index inspect` selects the repository normally and calls its authenticated daemon method `change-index.inspect` with empty parameters. The daemon resolves the configured name and reads one validated immutable directory. Print a JSON object mapping relative file paths to their text contents, preserving branch path encoding and address line breaks. An empty index prints `{}`. Inspection must not reconcile refs, flush pending publications or change IPNS. Report unavailable discovery and index read failures through the existing CLI failure convention.
+**IPFS-007, inspect the change index.** `gc ipfs change-index inspect` selects the repository normally and calls its authenticated daemon method `change-index.inspect` with empty parameters. The daemon resolves the configured name and reads one validated immutable directory. Print nested JSON objects for directories, including empty directories. Each key is one entry name and each file value is its text, preserving branch path encoding and address line breaks. Verify the nesting through the daemon and CLI with the live Kubo test. An empty index prints `{}`. Inspection must not reconcile refs, flush pending publications or change IPNS. Report unavailable discovery and index read failures through the existing CLI failure convention.
 
 When daemon startup rejects the stored IPNS name, its invalid_metadata diagnostic includes the stored value with control characters and non-ASCII bytes escaped. Verify the CLI failure using malformed change-index blobs in an isolated repository.
 
@@ -44,3 +44,5 @@ Diagnostic verification (2026-12-01): `pytest -q tests/test_ipfs.py -k 'invalid_
 Daemon startup diagnostics for signing-key selection include the requested Kubo alias and configured IPNS name. If the alias exists under another ID, show its actual public ID. If absent, report the missing alias. Verify both failures through the CLI and retain the existing failure reason.
 
 Key-selection verification: `pytest -q tests/test_ipfs.py -k 'key_selection_failure or interrupted_publication'` passed all three cases. Ruff lint and formatting passed on both edited Python files.
+
+Nested inspection verification: with Kubo on PATH, `GC_TEST_KUBO=1 pytest -q tests/test_ipfs.py` passed all 13 tests, including the encoded branch directory in the live two-peer test. Initial test collection exposed an import cycle, resolved by importing the directory type only during type checking.

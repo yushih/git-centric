@@ -107,6 +107,17 @@ def _records(root: Path) -> Iterator[tuple[str, str, str, str]]:
             yield peer, cid, branch, oid
 
 
+type IndexDirectory = dict[str, str | IndexDirectory]
+
+
+def _directory_contents(root: Path) -> IndexDirectory:
+    # The caller has validated the tree, including rejecting symlinks.
+    return {
+        path.name: _directory_contents(path) if path.is_dir() else path.read_bytes().decode("utf-8")
+        for path in sorted(root.iterdir())
+    }
+
+
 class Replica:
     """The daemon serializes calls to this object across polling and RPC."""
 
@@ -151,16 +162,12 @@ class Replica:
         # Validate everything before modifying refs or republishing another peer's entry.
         return list(_records(root))
 
-    def inspect_index(self) -> dict[str, str]:
+    def inspect_index(self) -> IndexDirectory:
         """Read one immutable index without running reconciliation or pending writes."""
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / "index"
             self._read_index(root, self._resolve())
-            return {
-                path.relative_to(root).as_posix(): path.read_text()
-                for path in sorted(root.rglob("*"))
-                if path.is_file()
-            }
+            return _directory_contents(root)
 
     def _queue(self, branch: str, tip: str) -> None:
         # Write the intent before advancing the advertised ref. A restart can

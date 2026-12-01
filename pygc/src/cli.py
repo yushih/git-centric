@@ -866,7 +866,7 @@ ipfs_app.add_typer(change_index_app, name="change-index")
 
 @change_index_app.command("inspect")
 def ipfs_change_index_inspect(repo_dir: RepoDir = None, verbose: Verbose = False) -> None:
-    """Print the change index as JSON mapping file paths to their contents."""
+    """Print the change index as nested directories with file contents as strings."""
     from .library.ipfs_client import inspect_change_index
 
     _output(inspect_change_index(_directory(repo_dir)))
