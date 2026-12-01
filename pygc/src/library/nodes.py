@@ -79,14 +79,11 @@ class _Registry:
                 mode, kind, oid = files[IPFS_INDEX]
                 if len(files) != 1 or (mode, kind) != (GIT_REGULAR_FILE_MODE, "blob"):
                     _reject(FailureReason.INVALID_METADATA, "Invalid shared IPNS index record")
-                try:
-                    self.index_name = (
-                        repo.odb.stream(bytes.fromhex(oid)).read().decode("ascii").strip()
-                    )
-                except UnicodeDecodeError:
-                    _reject(FailureReason.INVALID_METADATA, "Invalid IPNS name")
+                raw_name = repo.odb.stream(bytes.fromhex(oid)).read()
+                # Preserve malformed bytes for diagnostics while enforcing the ASCII name format.
+                self.index_name = raw_name.decode("ascii", errors="surrogateescape").strip()
                 if not self.index_name.isascii() or not self.index_name.isalnum():
-                    _reject(FailureReason.INVALID_METADATA, "Invalid IPNS name")
+                    _reject(FailureReason.INVALID_METADATA, f"Invalid IPNS name: {raw_name!r}")
                 continue
             entry = files.get(NODE_URL_FILE)
             if entry is None or entry[:2] != (GIT_REGULAR_FILE_MODE, "blob"):

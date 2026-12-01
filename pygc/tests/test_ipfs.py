@@ -59,6 +59,55 @@ def test_enrollment(repo):  # noqa: F811
     assert list_nodes(repo) == Success([])
 
 
+@pytest.mark.parametrize("raw_name", [b"/ipns/bad", b"bad\nname\xff", b""])
+def test_daemon_reports_invalid_ipns_name(repo, raw_name, monkeypatch):  # noqa: F811
+    # Commit malformed metadata directly so startup exercises the reader before contacting Kubo.
+    monkeypatch.chdir(repo)
+    initialize_gc(repo)
+    git(repo, "switch", GC_BRANCH)
+    record = repo / GC_BRANCH / "nodes" / "__ipfs__" / "change-index"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_bytes(raw_name)
+    git(repo, "add", str(record))
+    git(repo, "commit", "-m", "Record malformed IPNS name")
+    result = CliRunner().invoke(
+        app,
+        [
+            "ipfs",
+            "daemon",
+            "--repo-dir",
+            str(repo),
+            "--ipfs-gateway",
+            "http://localhost",
+            "--ipns-key",
+            "group",
+        ],
+    )
+    assert result.exit_code == 1
+    assert result.stderr.strip() == f"invalid_metadata: Invalid IPNS name: {raw_name!r}"
+
+
+@pytest.mark.parametrize(
+    ("listing", "detail"),
+    [
+        ("k51other group", "has public ID 'k51other', but the configured IPNS name is 'k51test'"),
+        ("k51test other", "was not found in the local keystore (configured IPNS name 'k51test')"),
+    ],
+)
+def test_daemon_reports_key_selection_failure(repo, monkeypatch, listing, detail):  # noqa: F811
+    # A different public ID and a missing alias require distinct startup diagnostics.
+    monkeypatch.chdir(repo)
+    initialize_gc(repo)
+    grant_writes(repo)
+    assert configure_ipfs("k51test", repo) == Success("k51test")
+    monkeypatch.setattr("pygc.library.ipfs._kubo", lambda *args: listing)
+    result = CliRunner().invoke(
+        app, ["ipfs", "daemon", "--ipfs-gateway", "http://localhost", "--ipns-key", "group"]
+    )
+    assert result.exit_code == 1
+    assert result.stderr.strip() == f"unexpected_error: Kubo key alias 'group' {detail}"
+
+
 def test_inspect_without_daemon(repo):  # noqa: F811
     # Inspection targets the requested repository and reports missing discovery on stderr.
     result = CliRunner().invoke(app, ["ipfs", "change-index", "inspect", "--repo-dir", str(repo)])
