@@ -392,7 +392,7 @@ GC supports fully decentralized deployment without any CG. This is achieved by l
 (L1)The `__git-centric__/nodes/__ipfs__/change-index` file records that IPNS name of the change index.
 
 The change index is a directory, its subdirectories are named after IPFS peer ID, in which there are these files:
-`address`: addresses of the node
+`address`: addresses of the node, obtained by `ipfs id | jq .Addresses`
 `CID`: the CID of the git root
 For each branch of interest:
 `branches/<percent-encoded branch name>/history`: the advertised commit hash of the branch (for example, `feature%2Fone`)
@@ -440,9 +440,14 @@ The daemon also listens on a HTTP JSON RPC endpoint to handle these requests:
 parameter: branch name
 behavior: pull the specified branch from the working repo to the bare repo, udpate the change index to reflect the the new commit for the current node and the designated branch
 
+2. change-index.inspect
+behavior: return the change index as JSON
+
 The daemon writes the server address (http://localhost:<port>) into the file `__git-centric__/ipfs-daemon-address` in the git working tree of the working repo, so that CLI commands know how to call the daemon.
 
 `gc ipfs init <IPNS name>`: record the IPNS name
+
+`gc ipfs change-index inspect`: output the change index directory maintained by the daemon.
 
 `gc ipfs daemon --ipfs-gateway <gateway URL> --ipns-key <Kubo key alias>`: executes the daemon as specified above.
 

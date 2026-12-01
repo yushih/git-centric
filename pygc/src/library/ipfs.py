@@ -141,6 +141,17 @@ class Replica:
         # Validate everything before modifying refs or republishing another peer's entry.
         return list(_records(root))
 
+    def inspect_index(self) -> dict[str, str]:
+        """Read one immutable index without running reconciliation or pending writes."""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "index"
+            self._read_index(root, self._resolve())
+            return {
+                path.relative_to(root).as_posix(): path.read_text()
+                for path in sorted(root.rglob("*"))
+                if path.is_file()
+            }
+
     def _queue(self, branch: str, tip: str) -> None:
         # Write the intent before advancing the advertised ref. A restart can
         # replay either half after an interrupted publication.

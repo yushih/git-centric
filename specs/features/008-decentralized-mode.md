@@ -34,3 +34,5 @@ The private daemon endpoint accepts a JSON-RPC 2.0 request at `POST /api/rpc`, w
 Full suite result: **174 passed**, with one existing Starlette TestClient deprecation warning.
 
 Repository-wide Ruff lint, formatting and mypy report existing issues in `src/library/rules-merger-can-merge.py`. The same checks pass with that pre-existing file excluded. The live integration requires permission to bind loopback sockets. An initial sandboxed full suite stalled in the existing HTTP tests and was terminated before rerunning with loopback enabled.
+
+**IPFS-007, inspect the change index.** `gc ipfs change-index inspect` selects the repository normally and calls its authenticated daemon method `change-index.inspect` with empty parameters. The daemon resolves the configured name and reads one validated immutable directory. Print a JSON object mapping relative file paths to their text contents, preserving branch path encoding and address line breaks. An empty index prints `{}`. Inspection must not reconcile refs, flush pending publications or change IPNS. Report unavailable discovery and index read failures through the existing CLI failure convention.

@@ -59,6 +59,14 @@ def test_enrollment(repo):  # noqa: F811
     assert list_nodes(repo) == Success([])
 
 
+def test_inspect_without_daemon(repo):  # noqa: F811
+    # Inspection targets the requested repository and reports missing discovery on stderr.
+    result = CliRunner().invoke(app, ["ipfs", "change-index", "inspect", "--repo-dir", str(repo)])
+    assert result.exit_code == 1
+    assert "daemon_unavailable" in result.stderr
+    assert result.stdout == ""
+
+
 def test_reconciliation_conflict(repo, tmp_path):  # noqa: F811
     # Divergent edits preserve the previous bare tip and the developer's checkout.
     tracked = repo / "tracked"
@@ -175,7 +183,14 @@ def test_two_kubo_peers(repo, tmp_path, monkeypatch):  # noqa: F811
             # A second writer cannot replace the discovery record.
             second_daemon = subprocess.run(args, capture_output=True, text=True)
             assert second_daemon.returncode == 1 and "already running" in second_daemon.stderr
-            gc("ipfs", "publish-branch", "main")
+            # Inspect the empty index, then compare its files to the actual publication.
+            assert json.loads(gc("ipfs", "change-index", "inspect")) == {}
+            published = json.loads(gc("ipfs", "publish-branch", "main"))
+            peer = json.loads(one("id"))["ID"]
+            files = json.loads(gc("ipfs", "change-index", "inspect"))
+            assert files[f"{peer}/CID"] == published["cid"]
+            assert files[f"{peer}/branches/main/history"] == advertised
+            assert files[f"{peer}/address"].splitlines()
             git(repo, "commit", "--allow-empty", "-m", "private")
             private = git(repo, "rev-parse", "HEAD")
             old_metadata = git(remote, "rev-parse", GC_BRANCH)

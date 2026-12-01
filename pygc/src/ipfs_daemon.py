@@ -89,14 +89,22 @@ def _serve(replica: Replica, worktree: Path) -> None:
                     raise ValueError("Invalid request length")
                 call = json.loads(self.rfile.read(size))
                 identifier = call["id"]
-                if call.get("jsonrpc") != "2.0" or call.get("method") != "publish-branch":
-                    raise ValueError("Expected publish-branch JSON-RPC request")
+                if call.get("jsonrpc") != "2.0":
+                    raise ValueError("Expected JSON-RPC 2.0")
                 params = call["params"]
-                branch, bare = params["branch"], params.get("from_bare", False)
-                if not isinstance(branch, str) or not isinstance(bare, bool):
-                    raise ValueError("Invalid publish-branch parameters")
-                with mutex:
-                    result = replica.publish(branch, bare)
+                if call.get("method") == "change-index.inspect":
+                    if params != {}:
+                        raise ValueError("Inspection takes no parameters")
+                    with mutex:
+                        result = replica.inspect_index()
+                elif call.get("method") == "publish-branch":
+                    branch, bare = params["branch"], params.get("from_bare", False)
+                    if not isinstance(branch, str) or not isinstance(bare, bool):
+                        raise ValueError("Invalid publish-branch parameters")
+                    with mutex:
+                        result = replica.publish(branch, bare)
+                else:
+                    raise ValueError("Unknown daemon method")
                 reply = {"result": result}
             except Exception as exc:
                 reason = exc.reason if isinstance(exc, _Problem) else _failure(exc).reason

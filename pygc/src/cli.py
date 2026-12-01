@@ -860,6 +860,18 @@ def ipfs_init(name: str, repo_dir: RepoDir = None, verbose: Verbose = False) -> 
     _output(configure_ipfs(name, _directory(repo_dir)))
 
 
+change_index_app = typer.Typer(no_args_is_help=True, help="Inspect the shared IPNS change index.")
+ipfs_app.add_typer(change_index_app, name="change-index")
+
+
+@change_index_app.command("inspect")
+def ipfs_change_index_inspect(repo_dir: RepoDir = None, verbose: Verbose = False) -> None:
+    """Print the change index as JSON mapping file paths to their contents."""
+    from .library.ipfs_client import inspect_change_index
+
+    _output(inspect_change_index(_directory(repo_dir)))
+
+
 @ipfs_app.command("daemon")
 def ipfs_daemon(
     ipfs_gateway: Annotated[str, typer.Option("--ipfs-gateway")],

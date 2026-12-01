@@ -12,7 +12,7 @@ from .repository import ipfs_bare_path
 from .result import Failure, FailureReason, Result, Success
 
 
-def request_publish(repo: Repo, branch: str) -> Result[dict[str, str]]:
+def _request(repo: Repo, method: str, params: dict[str, object]) -> Result[dict[str, str]]:
     """Use private Git-directory discovery even when the web app opens the bare replica."""
     try:
         bare = Path(repo.git_dir).resolve()
@@ -30,8 +30,8 @@ def request_publish(repo: Repo, branch: str) -> Result[dict[str, str]]:
                 {
                     "jsonrpc": "2.0",
                     "id": 1,
-                    "method": "publish-branch",
-                    "params": {"branch": branch, "from_bare": from_bare},
+                    "method": method,
+                    "params": params,
                 }
             ).encode(),
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
@@ -44,6 +44,20 @@ def request_publish(repo: Repo, branch: str) -> Result[dict[str, str]]:
         return Success(dict(reply["result"]))
     except Exception as exc:
         return Failure(FailureReason.DAEMON_UNAVAILABLE, f"Cannot contact IPFS daemon: {exc}")
+
+
+def request_publish(repo: Repo, branch: str) -> Result[dict[str, str]]:
+    from_bare = repo.bare and Path(repo.git_dir).resolve().name == IPFS_BARE
+    return _request(repo, "publish-branch", {"branch": branch, "from_bare": from_bare})
+
+
+def inspect_change_index(directory: Path) -> Result[dict[str, str]]:
+    """Read the shared index through the daemon serving the selected repository."""
+    try:
+        with Repo(directory, search_parent_directories=True) as repo:
+            return _request(repo, "change-index.inspect", {})
+    except Exception as exc:
+        return _failure(exc)
 
 
 def publish_branch(directory: Path, branch: str) -> Result[dict[str, str]]:
