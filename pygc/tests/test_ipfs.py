@@ -34,13 +34,10 @@ def test_web_falls_back_without_daemon(repo, stale_discovery, monkeypatch, caplo
     grant_writes(repo)
     assert configure_ipfs("k51test", repo) == Success("k51test")
     if stale_discovery:
-        # A replica and matching discovery records survive, but no daemon serves this address.
+        # A replica and its discovery record survive, but no daemon serves this address.
         replica = repo / ".git/gc-ipfs.git"
         replica.mkdir()
         (replica / "rpc.json").write_text('[0, "stale"]')
-        address = repo / "__git-centric__/ipfs-daemon-address"
-        address.parent.mkdir(exist_ok=True)
-        address.write_text("http://127.0.0.1:0")
 
     def serve(*args, **kwargs):
         with TestClient(
@@ -218,21 +215,23 @@ def gc_daemon(command, worktree, gateway):
         "--repo-dir",
         str(worktree),
     ]
-    address = worktree / "__git-centric__" / "ipfs-daemon-address"
+    discovery = worktree / ".git" / "gc-ipfs.git" / "rpc.json"
     proc = subprocess.Popen(args)
     try:
         for _ in range(200):
             assert proc.poll() is None
-            if address.exists():
+            if discovery.exists():
                 break
             time.sleep(0.05)
-        assert address.is_file()
+        assert discovery.is_file()
+        # Discovery stays private to Git and creates no address file in the working tree.
+        assert not (worktree / "__git-centric__" / "ipfs-daemon-address").exists()
         yield args
     finally:
         if proc.poll() is None:
             proc.send_signal(signal.SIGINT)
         proc.wait(timeout=30)
-        assert not address.exists()
+        assert not discovery.exists()
 
 
 @pytest.mark.skipif(not os.environ.get("GC_TEST_KUBO"), reason="set GC_TEST_KUBO with ipfs on PATH")

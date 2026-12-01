@@ -7,7 +7,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 from git import Repo
 
-from .constants import GC_DIRECTORY, IPFS_ADDRESS, IPFS_BARE, IPFS_RPC
+from .constants import IPFS_BARE, IPFS_RPC
 from .initialization import _failure
 from .repository import ipfs_bare_path
 from .result import Failure, FailureReason, Result, Success
@@ -26,10 +26,6 @@ def _request(
         state = (bare if from_bare else ipfs_bare_path(repo)) / IPFS_RPC
         port, token = json.loads(state.read_text())
         endpoint = f"http://127.0.0.1:{int(port)}"
-        if repo.working_tree_dir:
-            location = Path(repo.working_tree_dir) / GC_DIRECTORY / IPFS_ADDRESS
-            if location.read_text().strip() != endpoint:
-                raise OSError("Stale daemon address for this working repository")
         request = Request(
             endpoint + "/api/rpc",
             data=json.dumps(

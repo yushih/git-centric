@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 from git import Repo
 
-from .library.constants import GC_DIRECTORY, IPFS_ADDRESS, IPFS_LOCK, IPFS_RPC
+from .library.constants import IPFS_LOCK, IPFS_RPC
 from .library.initialization import _failure
 from .library.ipfs import Replica
 from .library.metadata import _Problem
@@ -61,7 +61,7 @@ def run_daemon(directory: Path, gateway: str, key: str) -> Result[None]:
                         stage.rename(path)
                 with Repo(path) as bare:
                     replica = Replica(working, bare, index.value, gateway, key)
-                    _serve(replica, Path(working.working_tree_dir))
+                    _serve(replica)
         return Success(None)
     except KeyboardInterrupt:
         return Success(None)
@@ -69,7 +69,7 @@ def run_daemon(directory: Path, gateway: str, key: str) -> Result[None]:
         return _failure(exc)
 
 
-def _serve(replica: Replica, worktree: Path) -> None:
+def _serve(replica: Replica) -> None:
     token = secrets.token_urlsafe(32)
     mutex = threading.Lock()
     stop = threading.Event()
@@ -134,13 +134,8 @@ def _serve(replica: Replica, worktree: Path) -> None:
 
     with HTTPServer(("127.0.0.1", 0), Handler) as server:
         port = server.server_port
-        discovery = worktree / GC_DIRECTORY / IPFS_ADDRESS
-        discovery.parent.mkdir(exist_ok=True)
-        if discovery.parent.is_symlink():
-            raise ValueError("Invalid daemon discovery directory")
         private = Path(replica.repo.git_dir) / IPFS_RPC
         _atomic(private, json.dumps([port, token]))
-        _atomic(discovery, f"http://127.0.0.1:{port}\n")
         thread = threading.Thread(target=poll)
         thread.start()
         try:
@@ -149,4 +144,3 @@ def _serve(replica: Replica, worktree: Path) -> None:
             stop.set()
             thread.join()
             private.unlink(missing_ok=True)
-            discovery.unlink(missing_ok=True)

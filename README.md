@@ -443,7 +443,7 @@ behavior: pull the specified branch from the working repo to the bare repo, udpa
 2. change-index.inspect
 behavior: return the change index as JSON
 
-The daemon writes the server address (http://localhost:<port>) into the file `__git-centric__/ipfs-daemon-address` in the git working tree of the working repo, so that CLI commands know how to call the daemon.
+The daemon writes its loopback port and bearer token to a private `rpc.json` in the bare replica (`.git/gc-ipfs.git/rpc.json` in a standard clone). CLI and web clients use this file to connect. The daemon removes it on normal shutdown.
 
 `gc ipfs init <IPNS name>`: record the IPNS name
 
