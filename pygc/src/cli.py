@@ -848,13 +848,14 @@ def delete_user(
 
 
 ipfs_app = typer.Typer(
-    no_args_is_help=True, help="Replicate published Git branches through a shared IPNS index."
+    no_args_is_help=True, help="Enroll with gc ipfs init NAME and replicate published Git branches."
 )
 app.add_typer(ipfs_app, name="ipfs")
 
 
-@ipfs_app.command("enable")
-def ipfs_enable(name: str, repo_dir: RepoDir = None, verbose: Verbose = False) -> None:
+@ipfs_app.command("enable", help="Alias for gc ipfs init.")
+@ipfs_app.command("init")
+def ipfs_init(name: str, repo_dir: RepoDir = None, verbose: Verbose = False) -> None:
     """Record the shared IPNS key ID in metadata before starting the daemon."""
     _output(configure_ipfs(name, _directory(repo_dir)))
 

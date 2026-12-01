@@ -16,8 +16,10 @@ from fastapi.testclient import TestClient
 from git import Repo
 from policy_setup import grant_writes
 from test_initialization import git, isolated_git_config, repo  # noqa: F401
+from typer.testing import CliRunner
 
 from pygc import FailureReason, Success, add_node, configure_ipfs, initialize_gc, list_nodes
+from pygc.cli import app
 from pygc.library.constants import GC_BRANCH
 from pygc.library.ipfs import Replica, _advance, _snapshot
 from pygc.library.metadata import _Problem
@@ -44,9 +46,15 @@ def test_enrollment(repo):  # noqa: F811
     initialize_gc(repo)
     grant_writes(repo)
     assert add_node("__ipfs__", "old", repo).reason == FailureReason.INVALID_ARGUMENT
-    assert configure_ipfs("k51test", repo) == Success("k51test")
+    runner = CliRunner()
+    directory = ["--repo-dir", str(repo)]
+    assert runner.invoke(app, ["ipfs", "init", "k51test", *directory]).exit_code == 0
+    assert git(repo, "show", f"{GC_BRANCH}:{GC_BRANCH}/nodes/__ipfs__/change-index") == "k51test"
     tip = git(repo, "rev-parse", GC_BRANCH)
-    assert configure_ipfs("k51test", repo) == Success("k51test")
+    # Both spellings can retry enrollment. An invalid name must also preserve the tip.
+    for command in ("init", "enable"):
+        assert runner.invoke(app, ["ipfs", command, "k51test", *directory]).exit_code == 0
+    assert runner.invoke(app, ["ipfs", "init", "bad/name", *directory]).exit_code != 0
     assert git(repo, "rev-parse", GC_BRANCH) == tip
     assert list_nodes(repo) == Success([])
 
@@ -157,7 +165,7 @@ def test_two_kubo_peers(repo, tmp_path, monkeypatch):  # noqa: F811
         def gc(*args):
             return subprocess.check_output([command, *args, "--repo-dir", str(repo)], text=True)
 
-        gc("ipfs", "enable", key)
+        gc("ipfs", "init", key)
         remote = repo / ".git" / "gc-ipfs.git"
         receiver = tmp_path / "receiver"
         bare2 = stack.enter_context(Repo.init(receiver, bare=True))

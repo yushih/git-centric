@@ -234,7 +234,7 @@ ipfs name publish --key=gc-group /ipfs/<empty-directory-CID>
 Distribute the shared key privately using Kubo's key export/import commands. Use the base36 ID shown by `ipfs key list -l` on each node. Enroll the shared Git repository once, then distribute that metadata commit to the participants. In each working clone run the daemon in the foreground:
 
 ```sh
-gc ipfs enable <shared-IPNS-key-ID>
+gc ipfs init <shared-IPNS-key-ID>
 gc ipfs daemon --ipfs-gateway http://127.0.0.1:8080 --ipns-key gc-group
 ```
 

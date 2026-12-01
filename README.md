@@ -442,6 +442,8 @@ behavior: pull the specified branch from the working repo to the bare repo, udpa
 
 The daemon writes the server address (http://localhost:<port>) into the file `__git-centric__/ipfs-daemon-address` in the git working tree of the working repo, so that CLI commands know how to call the daemon.
 
+`gc ipfs init <IPNS name>`: record the IPNS name
+
 `gc ipfs daemon --ipfs-gateway <gateway URL> --ipns-key <Kubo key alias>`: executes the daemon as specified above.
 
 `gc ipfs publish-branch <branch name>`: calls the daemon HTTP JSON RPC publish-branch
