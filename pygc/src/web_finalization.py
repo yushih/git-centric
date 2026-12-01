@@ -23,8 +23,9 @@ class FinalizationStatus:
 class WebFinalization:
     """Only the ASGI event loop touches this state. Only Git runs in a thread."""
 
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, *, use_ipfs: bool = True):
         self.directory = directory
+        self.use_ipfs = use_ipfs
         self.status = FinalizationStatus()
         self.worker: asyncio.Task[None] | None = None
 
@@ -43,7 +44,9 @@ class WebFinalization:
             while True:
                 # Run Git off the event loop so both status and action requests remain responsive.
                 try:
-                    result = await asyncio.to_thread(library.finalize, self.directory)
+                    result = await asyncio.to_thread(
+                        library.finalize, self.directory, use_ipfs=self.use_ipfs
+                    )
                     if isinstance(result, library.Success):
                         value = result.value
                         outcome = FinalizationStatus(

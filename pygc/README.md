@@ -242,7 +242,7 @@ Normal CLI finalization publishes metadata through the daemon. Use `--do-not-fin
 
 With the daemon running, use `gc ipfs change-index inspect` to print the current shared index as JSON. Each directory is a JSON object keyed by entry name. For example, `index[peer]["branches"]["feature%2Fone"]["history"]` contains the advertised commit hash. An empty index prints `{}`.
 
-The daemon polls every 30 seconds and keeps incoming tips in `gc-ipfs.git` under the working repository's Git common directory. For a standard clone, use `git fetch .git/gc-ipfs.git feature/one` and inspect or merge `FETCH_HEAD`. Conflicts preserve the current tip. `gc web` reads and writes the bare replica. If publication fails after a local command succeeds, retry publication of the branch. Pending uploads in the replica are retried on polling and restart. Simultaneous writers to the shared IPNS name can overwrite announcements.
+The daemon polls every 30 seconds and keeps incoming tips in `gc-ipfs.git` under the working repository's Git common directory. For a standard clone, use `git fetch .git/gc-ipfs.git feature/one` and inspect or merge `FETCH_HEAD`. Conflicts preserve the current tip. `gc web` reads and writes the bare replica when it can reach the repository daemon at startup. Otherwise it logs the connection failure at INFO and uses the selected repository and ordinary Git-peer finalization. Restart the web server to select IPFS mode after the daemon becomes available. If publication fails after a local command succeeds, retry publication of the branch. Pending uploads in the replica are retried on polling and restart. Simultaneous writers to the shared IPNS name can overwrite announcements.
 
 ### Pull requests and conversations
 

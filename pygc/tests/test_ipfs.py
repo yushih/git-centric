@@ -26,6 +26,46 @@ from pygc.library.metadata import _Problem
 from pygc.web import create_app
 
 
+@pytest.mark.parametrize("stale_discovery", [False, True])
+def test_web_falls_back_without_daemon(repo, stale_discovery, monkeypatch, caplog):  # noqa: F811
+    # Drive CLI completion and the actual app factory against an enrolled working repository.
+    monkeypatch.chdir(repo)
+    initialize_gc(repo)
+    grant_writes(repo)
+    assert configure_ipfs("k51test", repo) == Success("k51test")
+    if stale_discovery:
+        # A replica and matching discovery records survive, but no daemon serves this address.
+        replica = repo / ".git/gc-ipfs.git"
+        replica.mkdir()
+        (replica / "rpc.json").write_text('[0, "stale"]')
+        address = repo / "__git-centric__/ipfs-daemon-address"
+        address.parent.mkdir(exist_ok=True)
+        address.write_text("http://127.0.0.1:0")
+
+    def serve(*args, **kwargs):
+        with TestClient(
+            create_app(), base_url="http://localhost", client=("127.0.0.1", 12345)
+        ) as client:
+            result = client.post(
+                "/api/rpc", json={"jsonrpc": "2.0", "id": 1, "method": "repo.get"}
+            ).json()["result"]
+            assert not result["bare"]
+            # With zero Git peers ordinary finalization records no majority.
+            assert client.post("/api/finalization").status_code == 202
+            for _ in range(100):
+                state = client.get("/api/finalization").json()["state"]
+                if state != "running":
+                    break
+                time.sleep(0.01)
+            assert state == "not_finalized"
+
+    monkeypatch.setattr("pygc.cli.uvicorn.run", serve)
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        result = CliRunner().invoke(app, ["web", "--repo-dir", str(repo)])
+    assert result.exit_code == 0, result.exception
+    assert f"Using non-IPFS mode for {repo}" in caplog.text
+
+
 def test_snapshot_excludes_private_objects(repo, tmp_path):  # noqa: F811
     # A packed source may contain both versions. The export must omit the later object.
     git(repo, "commit", "--allow-empty", "-m", "published")

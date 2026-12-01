@@ -16,7 +16,9 @@ if TYPE_CHECKING:
     from .ipfs import IndexDirectory
 
 
-def _request(repo: Repo, method: str, params: dict[str, object]) -> Result[dict[str, Any]]:
+def _request(
+    repo: Repo, method: str, params: dict[str, object], *, timeout: int = 300
+) -> Result[dict[str, Any]]:
     """Use private Git-directory discovery even when the web app opens the bare replica."""
     try:
         bare = Path(repo.git_dir).resolve()
@@ -40,7 +42,7 @@ def _request(repo: Repo, method: str, params: dict[str, object]) -> Result[dict[
             ).encode(),
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
         )
-        with build_opener(ProxyHandler({})).open(request, timeout=300) as response:
+        with build_opener(ProxyHandler({})).open(request, timeout=timeout) as response:
             reply = json.load(response)
         if "error" in reply:
             error = reply["error"]
@@ -48,6 +50,11 @@ def _request(repo: Repo, method: str, params: dict[str, object]) -> Result[dict[
         return Success(dict(reply["result"]))
     except Exception as exc:
         return Failure(FailureReason.DAEMON_UNAVAILABLE, f"Cannot contact IPFS daemon: {exc}")
+
+
+def ping_daemon(repo: Repo) -> Result[dict[str, Any]]:
+    """Check authenticated discovery without publishing or contacting Kubo."""
+    return _request(repo, "ping", {}, timeout=3)
 
 
 def request_publish(repo: Repo, branch: str) -> Result[dict[str, str]]:

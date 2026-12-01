@@ -453,7 +453,7 @@ The daemon writes the server address (http://localhost:<port>) into the file `__
 
 `gc ipfs publish-branch <branch name>`: calls the daemon HTTP JSON RPC publish-branch
 
-`gc web` automatically discovers if the designated repo is in IPFS mode. If yes, it runs against the bare repo associated with the working repo.
+`gc web` automatically discovers if the designated repo is in IPFS mode. If the repository daemon is reachable at startup, it serves the associated bare replica. If the daemon is unavailable, it logs that decision at INFO and serves the selected repository in non-IPFS mode.
 
 See the [setup instructions](pygc/README.md#ipfs-replication) and the [IPFS Git hosting guide](https://docs.ipfs.tech/how-to/host-git-repo/).
 

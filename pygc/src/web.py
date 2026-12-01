@@ -1,6 +1,7 @@
 """FastAPI transport and packaged SPA hosting."""
 
 import json
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -13,9 +14,10 @@ from fastapi.staticfiles import StaticFiles
 from git import Repo
 from starlette.concurrency import run_in_threadpool
 
+from .library.ipfs_client import ping_daemon
 from .library.nodes import ipfs_index
 from .library.repository import ipfs_bare_path
-from .library.result import Success
+from .library.result import Failure, Success
 from .rpc import error, handle, repository_methods
 from .web_finalization import WebFinalization
 
@@ -44,15 +46,20 @@ def _local_write(request: Request) -> bool:
 
 def create_app(static_dir: Path | None = None, *, directory: Path | None = None) -> FastAPI:
     selected = (directory or Path(os.environ.get("PYGC_WEB_REPO", "."))).resolve()
+    use_ipfs = True
     mode = ipfs_index(selected)
     if isinstance(mode, Success) and mode.value:
         with Repo(selected, search_parent_directories=True) as repo:
-            if not repo.bare:
+            probe = ping_daemon(repo)
+            if isinstance(probe, Failure):
+                use_ipfs = False
+                logging.getLogger("uvicorn.error").info(
+                    "Using non-IPFS mode for %s. %s", selected, probe.detail
+                )
+            elif not repo.bare:
                 selected = ipfs_bare_path(repo)
-                if not selected.is_dir():
-                    raise RuntimeError("Start gc ipfs daemon before gc web")
     methods = repository_methods(selected)
-    finalization = WebFinalization(selected)
+    finalization = WebFinalization(selected, use_ipfs=use_ipfs)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

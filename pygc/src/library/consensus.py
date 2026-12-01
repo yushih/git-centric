@@ -214,11 +214,13 @@ def _finalize(registry: _Registry, branch: str) -> Finalization:
     )
 
 
-def finalize(directory: str | Path = ".", branch: str = GC_BRANCH) -> Result[Finalization]:
+def finalize(
+    directory: str | Path = ".", branch: str = GC_BRANCH, *, use_ipfs: bool = True
+) -> Result[Finalization]:
     """Finalize a local branch using the nodes registered in metadata."""
 
     def run(registry: _Registry) -> Finalization:
-        if registry.index_name:
+        if use_ipfs and registry.index_name:
             published = request_publish(registry.repo, branch)
             if isinstance(published, Failure):
                 _reject(published.reason, published.detail)

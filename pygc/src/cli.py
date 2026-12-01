@@ -86,6 +86,7 @@ def _complete(
     defer: bool,
     *,
     optional_repo: bool = False,
+    web_fallback: bool = False,
     report: bool = False,
     branch: str = GC_BRANCH,
 ) -> None:
@@ -96,6 +97,14 @@ def _complete(
         result = library.finalize(directory)
     else:
         result = library.finalize(directory, branch)
+    if (
+        web_fallback
+        and not defer
+        and isinstance(result, library.Failure)
+        and result.reason == library.FailureReason.DAEMON_UNAVAILABLE
+    ):
+        # Web startup also completes a round before Uvicorn constructs the app.
+        result = library.finalize(directory, use_ipfs=False)
     if isinstance(result, library.Failure):
         # Help and web also work before initialization, when there is no tip to finalize.
         if (
@@ -219,12 +228,12 @@ def web(
     verbose: Verbose = False,
     do_not_finalize: Defer = False,
 ) -> None:
-    """Start the FastAPI server and serve the built React frontend."""
+    """Serve the web interface, using the selected repository if its IPFS daemon is offline."""
     import os
 
     # Uvicorn reload workers inherit the selected absolute directory.
     directory = _directory(repo_dir).resolve()
-    _complete(directory, ctx.obj or do_not_finalize, optional_repo=True)
+    _complete(directory, ctx.obj or do_not_finalize, optional_repo=True, web_fallback=True)
     previous = os.environ.get("PYGC_WEB_REPO")
     os.environ["PYGC_WEB_REPO"] = str(directory)
     try:

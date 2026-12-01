@@ -93,7 +93,11 @@ def _serve(replica: Replica, worktree: Path) -> None:
                     raise ValueError("Expected JSON-RPC 2.0")
                 params = call["params"]
                 result: object
-                if call.get("method") == "change-index.inspect":
+                if call.get("method") == "ping":
+                    if params != {}:
+                        raise ValueError("Ping takes no parameters")
+                    result = {}
+                elif call.get("method") == "change-index.inspect":
                     if params != {}:
                         raise ValueError("Inspection takes no parameters")
                     with mutex:

@@ -46,3 +46,7 @@ Daemon startup diagnostics for signing-key selection include the requested Kubo 
 Key-selection verification: `pytest -q tests/test_ipfs.py -k 'key_selection_failure or interrupted_publication'` passed all three cases. Ruff lint and formatting passed on both edited Python files.
 
 Nested inspection verification: with Kubo on PATH, `GC_TEST_KUBO=1 pytest -q tests/test_ipfs.py` passed all 13 tests, including the encoded branch directory in the live two-peer test. Initial test collection exposed an import cycle, resolved by importing the directory type only during type checking.
+
+**IPFS-008, web startup without the daemon.** For an enrolled repository, the web factory checks authenticated loopback connectivity before selecting the replica. A private JSON-RPC method `ping` with empty parameters returns an empty object without accessing Kubo. If discovery or connection fails, log the reason at INFO, serve the selected repository, and use ordinary Git-peer finalization for this web session. CLI startup completion must also allow that fallback. Enrollment persists. Verify missing discovery, stale discovery and live daemon operation through the web and CLI entry points.
+
+Web fallback verification: with Kubo on PATH, `GC_TEST_KUBO=1 pytest -q` on the full tests directory from /tmp passed all 182 tests, including live web writes with the daemon online and both offline startup cases. Ruff lint and formatting and mypy passed with the previously failing rules-merger-can-merge.py excluded.

@@ -27,7 +27,7 @@ def test_action_trigger_and_poll_are_independent(repo, monkeypatch):  # noqa: F8
     entered, release = Event(), Event()
     calls = []
 
-    def blocked(directory):
+    def blocked(directory, *, use_ipfs):
         calls.append(directory)
         if len(calls) == 1:
             entered.set()
@@ -89,7 +89,7 @@ def test_action_trigger_and_poll_are_independent(repo, monkeypatch):  # noqa: F8
 )
 def test_terminal_outcomes(repo, monkeypatch, outcome, state):  # noqa: F811
     # Keep the terminal state available to all subsequent polling clients.
-    monkeypatch.setattr(library, "finalize", lambda directory: outcome)
+    monkeypatch.setattr(library, "finalize", lambda directory, **kwargs: outcome)
 
     async def exercise():
         async with httpx.AsyncClient(
