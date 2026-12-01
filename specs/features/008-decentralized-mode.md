@@ -52,3 +52,7 @@ Nested inspection verification: with Kubo on PATH, `GC_TEST_KUBO=1 pytest -q tes
 Web fallback verification: with Kubo on PATH, `GC_TEST_KUBO=1 pytest -q` on the full tests directory from /tmp passed all 182 tests, including live web writes with the daemon online and both offline startup cases. Ruff lint and formatting and mypy passed with the previously failing rules-merger-can-merge.py excluded.
 
 Single-file discovery verification: `GC_TEST_KUBO=1 pytest -q tests/test_ipfs.py` passed all 15 tests with Kubo on PATH, including working-tree CLI requests, bare-replica web publication, shutdown cleanup, and offline fallback. Ruff lint, formatting, and mypy passed with the previously failing rules-merger-can-merge.py excluded.
+
+Select the signing alias by exact Name and base36 Id from Kubo’s JSON key listing. Verify startup with a longer alias following the selected alias, so padding in Kubo’s human-readable table cannot affect enrollment.
+
+Key lookup verification: `GC_TEST_KUBO=1 pytest -q tests/test_ipfs.py` passed all 15 tests with Kubo 0.34.1, including the longer-alias regression. Changed files passed Ruff, and mypy passed with the previously failing rules-merger-can-merge.py excluded.

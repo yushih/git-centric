@@ -127,8 +127,14 @@ def test_daemon_reports_invalid_ipns_name(repo, raw_name, monkeypatch):  # noqa:
 @pytest.mark.parametrize(
     ("listing", "detail"),
     [
-        ("k51other group", "has public ID 'k51other', but the configured IPNS name is 'k51test'"),
-        ("k51test other", "was not found in the local keystore (configured IPNS name 'k51test')"),
+        (
+            {"Name": "group", "Id": "k51other"},
+            "has public ID 'k51other', but the configured IPNS name is 'k51test'",
+        ),
+        (
+            {"Name": "other", "Id": "k51test"},
+            "was not found in the local keystore (configured IPNS name 'k51test')",
+        ),
     ],
 )
 def test_daemon_reports_key_selection_failure(repo, monkeypatch, listing, detail):  # noqa: F811
@@ -137,7 +143,7 @@ def test_daemon_reports_key_selection_failure(repo, monkeypatch, listing, detail
     initialize_gc(repo)
     grant_writes(repo)
     assert configure_ipfs("k51test", repo) == Success("k51test")
-    monkeypatch.setattr("pygc.library.ipfs._kubo", lambda *args: listing)
+    monkeypatch.setattr("pygc.library.ipfs._kubo", lambda *args: json.dumps({"Keys": [listing]}))
     result = CliRunner().invoke(
         app, ["ipfs", "daemon", "--ipfs-gateway", "http://localhost", "--ipns-key", "group"]
     )
@@ -246,6 +252,8 @@ def test_two_kubo_peers(repo, tmp_path, monkeypatch):  # noqa: F811
         two, gateway2 = stack.enter_context(kubo_node(second))
         two("swarm", "connect", json.loads(one("id"))["Addresses"][0])
         key = one("key", "gen", "group")
+        # A longer alias makes Kubo pad the preceding group row in its text output.
+        one("key", "gen", "group-bootstrap")
         secret = tmp_path / "group.key"
         one("key", "export", "group", "-o", str(secret))
         two("key", "import", "group", str(secret))
@@ -365,7 +373,7 @@ def test_interrupted_publication_replays_pinned_tip(repo, tmp_path, monkeypatch)
 
     def kubo(*args):
         if args[:2] == ("key", "list"):
-            return "k51test group"
+            return '{"Keys":[{"Id":"k51test","Name":"group"}]}'
         if args == ("id",):
             return '{"ID":"peerA","Addresses":[]}'
         if args[:2] == ("name", "resolve"):

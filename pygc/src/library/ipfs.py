@@ -129,17 +129,17 @@ class Replica:
         if urlsplit(self.gateway).scheme not in {"http", "https"}:
             raise ValueError("Expected an HTTP(S) IPFS gateway URL")
         self.key = key
-        listing = _kubo("key", "list", "-l", "--ipns-base=base36")
-        for line in listing.splitlines():
-            # Kubo prints the public ID first, followed by the full alias.
-            match line.split(maxsplit=1):
-                case [actual_id, alias] if alias == key:
-                    if actual_id != name:
-                        raise ValueError(
-                            f"Kubo key alias {key!r} has public ID {actual_id!r}, "
-                            f"but the configured IPNS name is {name!r}"
-                        )
-                    break
+        # The human-readable table pads aliases for display. JSON preserves the actual names.
+        listing = json.loads(_kubo("key", "list", "-l", "--ipns-base=base36", "--enc=json"))
+        for entry in listing["Keys"]:
+            if entry["Name"] == key:
+                actual_id = entry["Id"]
+                if actual_id != name:
+                    raise ValueError(
+                        f"Kubo key alias {key!r} has public ID {actual_id!r}, "
+                        f"but the configured IPNS name is {name!r}"
+                    )
+                break
         else:
             raise ValueError(
                 f"Kubo key alias {key!r} was not found in the local keystore "
