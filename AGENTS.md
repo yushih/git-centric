@@ -12,6 +12,11 @@
   pull-request commands, and gossip protocol are not evidence of implemented
   Python features. Do not implement roadmap items as incidental scope.
 
+## Project website
+
+Change the banner, including its wordmark, copy, and styling, only when the user
+explicitly asks for a banner change.
+
 ## Working method
 
 1. Identify the requested behavior and relevant spec. For a behavior change,

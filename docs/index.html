@@ -26,11 +26,11 @@
   <li>Total owership.</li>
 </ul>
 
-<h2>Core Design Concepts</h2>
+<h2>Rationales</h2>
 <ul>
   <li>Inspired by CRDT.</li>
   <li>Workflow data are in plain text, reside in the same repo as the code.</li>
-  <li>Replicate by <span>git push</span>.</li>
+  <li>Replicate by <code>git push</code>.</li>
 </ul>
 
 <h2>Benefits</h2>
@@ -55,8 +55,8 @@
 <a href="#ipfs"><pre aria-hidden="true">  [IPNS]
      |
   { CID }~~~[peer]</pre><strong>IPFS network</strong><span>Collaborate over the internet with no server.</span></a>
-</div></section>
-<section class="detail" id="multiple-forges" aria-labelledby="multiple-forges-title">
+</div>
+
   <h2 id="multiple-forges-title">Example scenario 1: Multiple forges</h2>
   <div class="deck">
     <div class="slides" tabindex="0" role="region" aria-labelledby="multiple-forges-title">
@@ -81,8 +81,7 @@ $ gc web
     </div>
   </div>
   <div class="deck-footer"><a href="#scenarios">Back to scenarios</a></div>
-</section>
-<section class="detail" id="developer-peers" aria-labelledby="developer-peers-title">
+
   <h2 id="developer-peers-title">Example scenario 2: Developer peers</h2>
   <div class="deck">
     <div class="slides" tabindex="0" role="region" aria-labelledby="developer-peers-title">
@@ -95,8 +94,7 @@ $ gc web
     </div>
   </div>
   <div class="deck-footer"><a href="#scenarios">Back to scenarios</a></div>
-</section>
-<section class="detail" id="ipfs" aria-labelledby="ipfs-title">
+
   <h2 id="ipfs-title">Example scenario 3: IPFS network</h2>
   <div class="deck">
     <div class="slides" tabindex="0" role="region" aria-labelledby="ipfs-title">
@@ -124,19 +122,38 @@ $ gc web
     </div>
   </div>
   <div class="deck-footer"><a href="#scenarios">Back to scenarios</a></div>
+  <p class="scenario-note"><strong>Not only these!</strong> You can mix and match. Git-centric is composable thanks to git.</p>
 </section>
 
-<strong>Not only these!</strong>
-You can mix and match. Git-centric is composable thanks to git.
-
+<section class="dogfood" aria-labelledby="dogfood">
 <h2 id="dogfood">Git-centric is dogfooding!</h2>
-The development of Git-centric is backed by Git-centric on IPFS. Come and play with us:
-1. Install Git-centric:
-pip install git-centric
-
-2. Run a kubo daemon
-
-3. gc ipfs init k51qzi5uqu5dhyja0bnsmjiyfcnbawc9zpv6a7ak89crmc5yyddlul85ol8alx
+<p>The development of Git-centric is backed by Git-centric on IPFS. Come and play with us:</p>
+<ol>
+<li>
+<p>If you run a local kubo daemon, set the environment variable IPFS_GATEWAY to "http://127.0.0.1:8080". Otherwise set it to a public IPFS gateway</p>
+</li>
+<li value="3">
+<pre><code>git clone $IPFS_GATEWAY/ipns/k51qzi5uqu5dls5ehaqgngfcukthxqgkwa58ayahig0e9kyvtcew9o1khzb6qm gc</code></pre>
+<p>(See, we told you its git-centric)</p>
+<pre><code>cd gc</code></pre>
+<pre><code>for i in `git branch -a | grep remote | grep -v HEAD | grep -v main`; do git branch --track ${i#remotes/origin/} $i; done</code></pre>
+<p>(Quiz: what does this command do?)</p>
+</li>
+<li>
+<pre><code>cd pygc</code></pre>
+<p>(This is where the Python implementation lives)</p>
+<pre><code>cd frontend &amp;&amp; npm ci &amp;&amp; npm run build &amp;&amp; cd -</code></pre>
+<p>(Build the Web UI. Need node.js 22. Almost there)</p>
+</li>
+<li>
+<pre><code>uv run gc web</code></pre>
+<p>(Start speed is a little slow for now but the Web UI will run on http://localhost:8000)</p>
+</li>
+</ol>
+<p>Now you can see the familiar code forge UI at http://localhost:8000. But now you can only watch. You can write. But what you write only stays locally. To publish your writes to the coummnity, ask us for the IPNS private key. Let's see you import the key into your local kubo as name 'gc'. Then run:</p>
+<pre><code>uv run gc ipfs daemon --ipfs-gateway $IPFS_GATEWAY --ipns-key gc</code></pre>
+<p>Now restart the Web UI and you should be able to create pull requests and issues, and your writes will be seen by the whole Git-centric developer community.</p>
+</section>
 </main>
 <footer>
   <span>© 2026 TJPG research pte. ltd. Proudly made in Singapore.</span>
