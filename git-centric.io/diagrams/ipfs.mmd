@@ -1,0 +1,12 @@
+%%{init: {"sequence": {"mirrorActors": false, "actorMargin": 24, "width": 138, "height": 38, "messageMargin": 24, "noteMargin": 8, "useMaxWidth": true}}}%%
+sequenceDiagram
+    participant A as Peer A
+    participant I as Shared IPNS name
+    participant B as Peer B
+    Note over A,B: Each peer exposes its own repo snapshot by CID.<br/>All peers watch the same IPNS name.
+    A->>A: Publish changed repo as CID A2
+    A->>I: Update change index
+    B->>I: Check for updates
+    I-->>B: Peer A · CID A2 · branch tips
+    B->>A: Pull changed branches via CID A2
+    A-->>B: Git objects

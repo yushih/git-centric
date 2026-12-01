@@ -1,0 +1,26 @@
+---
+config:
+  flowchart:
+    rankSpacing: 180
+    nodeSpacing: 50
+---
+flowchart TB
+    a["Forge A"]
+    b["Forge B"]
+    c["Forge C"]
+
+    dev1["dev repo"]
+    dev2["dev repo"]
+    more["…"]:::ellipsis
+
+    %% Each developer can sync with each forge in either direction.
+    a <-->|sync| dev1
+    a <-->|sync| dev2
+    b <-->|sync| dev1
+    b <-->|sync| dev2
+    c <-->|sync| dev1
+    c <-->|sync| dev2
+
+    %% Align the continuation mark with the developer repositories.
+    c ~~~ more
+    classDef ellipsis fill:transparent,stroke:transparent;

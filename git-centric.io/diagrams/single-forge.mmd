@@ -1,0 +1,16 @@
+---
+config:
+  flowchart:
+    rankSpacing: 180
+    nodeSpacing: 50
+---
+flowchart TB
+    b["Forge B"]
+    dev1["dev repo"]
+    dev2["dev repo"]
+    more["…"]:::ellipsis
+    b <-->|sync| dev1
+    b <-->|sync| dev2
+    b ~~~ more
+    classDef ellipsis fill:transparent,stroke:transparent;
+    %% The site layout adds the dotted divider and red failure callout.

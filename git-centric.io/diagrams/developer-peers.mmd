@@ -1,0 +1,14 @@
+flowchart TB
+    subgraph peers[" "]
+        a["Alice's repo"]
+        b["Bo's repo"]
+        c["Cam's repo"]
+        d["Derrick's repo"]
+        a <-->|sync| b
+        a <-->|sync| c
+        b <-->|sync| c
+        a <-->|sync| d
+        b <-->|sync| d
+        c <-->|sync| d
+    end
+    style peers fill:transparent,stroke:#82798e,stroke-width:2px,stroke-dasharray:2 6

@@ -1,1 +1,138 @@
-<h1>git-centic</h1>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>git-centric.io — Local-first Git collaboration</title>
+<meta name="description" content="Keep code, issues and pull requests in Git. Explore collaboration across forges, developer machines and IPFS.">
+<link rel="stylesheet" href="site.css">
+<script src="slides.js" defer></script>
+</head>
+<body id="top">
+<header>
+  <div class="bar">
+    <span class="manual-mark">GC(1)</span>
+    <a href="#dogfood">Source</a>
+    <span class="manual-mark">GC(1)</span>
+  </div>
+</header>
+<main>
+
+<div class="banner"><h1><img src="assets/wordmark.svg" alt="Git-centric"></h1><p>Local-first code forge replacement. </p><p>Keep the familiar work flow but eliminate the single point of failure.</p></div>
+
+<h2>Why would you use it?</h2>
+<ul>
+  <li>Business continuity when your code forge is down.</li>
+  <li>Business continuity when the Internet is down.</li>
+  <li>Total owership.</li>
+</ul>
+
+<h2>Core Design Concepts</h2>
+<ul>
+  <li>Inspired by CRDT.</li>
+  <li>Workflow data are in plain text, reside in the same repo as the code.</li>
+  <li>Replicate by <span>git push</span>.</li>
+</ul>
+
+<h2>Benefits</h2>
+<ul class="reasons">
+  <li><strong>Work through outages</strong> Commit locally and share changes with available peers.</li>
+  <li><strong>No proprietary data storage</strong> All your workflow data are belong to you.</li>
+  <li><strong>No proprietary code</strong> Everything is Open Source. Your agent can easily add new features.</li>
+  <li><strong>Zero cost deployment</strong> Deploy by <span>pip install<span>. No ops overhead. No user training.</li>
+  <li><strong>Simple and just works</strong> A thin wrapper over git(1). No bleeding edge. No foot gun. No extra admin work.</li>
+<li><strong>Extensible</strong> Easily integrates your own CI/CD tools and workflows.</li>
+</ul>
+
+<section id="scenarios" aria-labelledby="choose"><h2 id="choose">How would you like to use Git-centric?</h2>
+  <p>The typical use cases:</p>
+<div class="choices">
+  <a href="#multiple-forges"><pre aria-hidden="true">[A] [B] [C]
+  &#92;  |  /
+   [dev]</pre><strong>Multiple forges</strong><span>Host your code and workflow data in 3 code forges. Your SDLC continues as long as one is up. </span></a>
+<a href="#developer-peers"><pre aria-hidden="true">    [A]
+   /   &#92;
+ [B]---[C]</pre><strong>Developer peers</strong><span>Replicate directly between machines. No code forge.</span></a>
+<a href="#ipfs"><pre aria-hidden="true">  [IPNS]
+     |
+  { CID }~~~[peer]</pre><strong>IPFS network</strong><span>Collaborate over the internet with no server.</span></a>
+</div></section>
+<section class="detail" id="multiple-forges" aria-labelledby="multiple-forges-title">
+  <h2 id="multiple-forges-title">Example scenario 1: Multiple forges</h2>
+  <div class="deck">
+    <div class="slides" tabindex="0" role="region" aria-labelledby="multiple-forges-title">
+      <figure class="slide"><img src="assets/multiple-forges.svg" alt="A dotted horizontal divider separates three forges above from two dev repos below. Solid two-way arrows labeled sync connect each repo to each forge. An ellipsis indicates additional dev repos."></figure>
+      <article class="slide comparison-slide">
+        <h3>Instead of:</h3>
+        <figure><img src="assets/single-forge.svg" alt="Both dev repos sync with one forge. A red arrow beside the forge labels it as the single point of failure."></figure>
+      </article>
+      <article class="slide">
+          <pre>
+$ cd project
+$ gc init
+
+$ gc node add repoA git@repoA.com:/path/to/project.git
+$ gc node add repoB git@repoB.com:/path/to/project.git
+          <p>Spin up the Web interface, visit http://localhost:8000 and create a pull request, issue, etc.:</p>
+$ gc web
+          <p>Now other devs can see the changes via their local web servers. </p>
+          </pre>
+        </div>
+      </article>
+    </div>
+  </div>
+  <div class="deck-footer"><a href="#scenarios">Back to scenarios</a></div>
+</section>
+<section class="detail" id="developer-peers" aria-labelledby="developer-peers-title">
+  <h2 id="developer-peers-title">Example scenario 2: Developer peers</h2>
+  <div class="deck">
+    <div class="slides" tabindex="0" role="region" aria-labelledby="developer-peers-title">
+      <figure class="slide"><img src="assets/developer-peers.svg" alt="Alice’s, Bo’s, Cam’s and Derrick’s repositories occupy the four corners of a square. Inside a dotted box, six two-way sync arrows connect every pair."></figure>
+      <article class="slide">
+        <div><h3>Connect your repositories</h3>
+          <p>Give each developer a reachable Git endpoint on the team LAN or VPN. Register the endpoints as peers so code and workflow commits can move directly between machines.</p>
+        </div>
+      </article>
+    </div>
+  </div>
+  <div class="deck-footer"><a href="#scenarios">Back to scenarios</a></div>
+</section>
+<section class="detail" id="ipfs" aria-labelledby="ipfs-title">
+  <h2 id="ipfs-title">Example scenario 3: IPFS network</h2>
+  <div class="deck">
+    <div class="slides" tabindex="0" role="region" aria-labelledby="ipfs-title">
+      <article class="slide">
+        <div><h3>Workaround the pull mode of IPFS</h3>
+          <ul>
+            <li>Each peer node individually exposes its full repo state via an IPFS CID.</li>
+            <li>Peer nodes share an IPNS name.</li>
+            <li>A node notifies its peers of state change by updating the IPNS name.</li>
+            <li>All nodes watch the IPNS, and pull from the node with new data upon IPNS update.</li>
+            <li>The content associated with the IPNS name has summary info., so that nodes know where to pull and what to pull.</li>
+          </ul>
+        </div>
+      </article>
+
+      <figure class="slide"><img class="wide-diagram" src="assets/ipfs-structure.svg" alt="In each peer, the Git repo connects to Kubo and the Git-centric daemon. Both daemons watch and update the shared IPNS name. It resolves to a change index containing peer IDs, CIDs and branch tips. Two dotted arrows lead from CIDs to the individual repo boxes inside IPFS, one for peer A and one for peer B. In each peer, a pull arrow points from Kubo to the daemon. Both Kubo nodes point to IPFS with arrows labeled expose the git repo."></figure>
+      <figure class="slide"><img src="assets/ipfs.svg" alt="Every peer publishes its own snapshot and watches a shared IPNS name. Peer A publishes CID A2 and updates the change index. Peer B reads A’s CID and branch tips, then pulls the changed branches from A via IPFS."></figure>
+      <!--
+      <article class="slide">
+        <div><h3>Publish and discover changes</h3>
+          <p>Trusted publishers share an IPNS key. Finalizing workflow changes publishes a snapshot to IPFS and updates the shared change index. Publish code branches explicitly with <code>gc ipfs publish-branch &lt;branch&gt;</code>. Each peer’s daemon watches the index and fetches published tips into a local bare repository.</p>
+        </div>
+      </article>
+      -->
+    </div>
+  </div>
+  <div class="deck-footer"><a href="#scenarios">Back to scenarios</a></div>
+</section>
+
+<strong>Not only these!</strong>
+You can mix and match. Git-centric is composable thanks to git.
+
+<h2 id="dogfood">Git-centric is dogfooding!</h2>
+</main>
+<footer>
+  <span>© 2026 TJPG research pte. ltd. Proudly made in Singapore.</span>
+  <span class="manual-mark">GC(1)</span>
+</footer>
+</body></html>

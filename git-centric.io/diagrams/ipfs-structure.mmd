@@ -1,0 +1,26 @@
+---
+config:
+  flowchart:
+    padding: 10
+---
+flowchart TB
+    subgraph peerA["Peer A"]
+        daemonA["Git-centric daemon"] --- repoA["git repo"] --- kuboA["kubo"]
+        kuboA -->|pull| daemonA
+    end
+    subgraph peerB["Peer B"]
+        daemonB["Git-centric daemon"] --- repoB["git repo"] --- kuboB["kubo"]
+        kuboB -->|pull| daemonB
+    end
+    name["Shared IPNS name"]
+    cloud@{ shape: cloud, label: "IPFS<br/>peer A's git repo<br/>peer B's git repo" }
+    index["Change index<br/>Peer IDs<br/>Branch tips · CIDs"]
+
+    daemonA <-->|watch / update| name
+    daemonB <-->|watch / update| name
+    kuboA -->|expose the git repo| cloud
+    kuboB -->|expose the git repo| cloud
+    name -->|resolves to| index
+    %% The SVG layout anchors these links on the two repo boxes inside the cloud.
+    index cidA@-.-> cloud
+    index cidB@-.-> cloud
