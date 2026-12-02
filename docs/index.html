@@ -11,7 +11,8 @@
 <header>
   <div class="bar">
     <span class="manual-mark">GC(1)</span>
-    <a href="#dogfood">Source</a>
+    <span><a href="#dogfood">Source</a>
+      <a href="/README.html">Spec</a></span>
     <span class="manual-mark">GC(1)</span>
   </div>
 </header>
@@ -155,6 +156,11 @@ $ gc web
 <p>Now you can see the familiar code forge UI at http://localhost:8000. But now you can only watch. You can write. But what you write only stays locally. To publish your writes to the coummnity, ask us for the IPNS private key. Let's see you import the key into your local kubo as name 'gc'. Then run:</p>
 <pre><code>uv run gc ipfs daemon --ipfs-gateway $IPFS_GATEWAY --ipns-key gc</code></pre>
 <p>Now restart the Web UI and you should be able to create pull requests and issues, and your writes will be seen by the whole Git-centric developer community.</p>
+</section>
+
+<section class="doc" aria-labelledby="doc">
+  <h2 id="doc">Documentation</h2>
+  <a href="/README.html">The spec</a>
 </section>
 </main>
 <footer>

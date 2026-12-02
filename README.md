@@ -1,7 +1,3 @@
-# :tada: :tada: :tada: Git-centric has achieved bootstrapping! Further development happens on Git-centric.
-
-To report bugs, request features or contribute code, please use Git-centric, see the [Using the CLI](#using-the-cli) and [Using the Web interface](#using-the-web-interface) sections.
-
 ## Overview
 
 Git-centric (GC thereafter) is a modestly decentralized local-first platform to support the familiar git workflows without depending on centralized code forge platforms (CG thereafter). It is modestly decentralized to aim for zero friction migration from CG while being 100% available.
@@ -282,7 +278,7 @@ The node name `__ipfs__` is reserved.
 ```gc node list``` list nodes
 
 (L1)The finalization procedure is:
-
+```
 Input: branch (defaults to __git-centric__)
 do
   newCommit = false
@@ -319,6 +315,7 @@ else if count(conflictNodeSet) > half:
 else:
   add a "not finalized" git note to the head commit of branch
   warn: "no finality"
+```
 
 (L2)
 Every successful CLI command finalizes the `__git-centric__` branch by default. Pass `-do-not-finalize` or
@@ -413,7 +410,7 @@ The daemon fetches the change index and runs the change handler, defined below.
 The daemon subscribes to (or polls at 30 seconds interval) the change index. When a new version is published, downloads it into a temporay directory and runs the change handler.
 
 The change handler:
-
+```
 update = false
 For each subdirectory/node of the change index directory:
   For each branch in `branches/`:
@@ -433,7 +430,7 @@ For each subdirectory/node of the change index directory:
         print conspicuous error message in red
 if update is true:
   update the IPNS name with the updated change index
-
+```
 The daemon also listens on a HTTP JSON RPC endpoint to handle these requests:
 
 1. publish-branch
