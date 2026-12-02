@@ -451,7 +451,7 @@ The daemon writes its loopback port and bearer token to a private `rpc.json` in 
 
 `gc ipfs daemon --ipfs-gateway <gateway URL> --ipns-key <Kubo key alias>`: executes the daemon as specified above.
 
-`gc ipfs publish-branch <branch name>`: calls the daemon HTTP JSON RPC publish-branch
+`gc ipfs publish-branch <branch name>`: calls the daemon HTTP JSON RPC publish-branch to publish <branch> to the change index.
 
 `gc web` automatically discovers if the designated repo is in IPFS mode. If the repository daemon is reachable at startup, it serves the associated bare replica. If the daemon is unavailable, it logs that decision at INFO and serves the selected repository in non-IPFS mode.
 
